@@ -117,7 +117,8 @@ Quando o usuário enviar o manual ou disser que faltam informações no guia, fa
 A cada rodada de respostas, salve o guia completo e atualizado com salvar_guia_da_marca (sempre o texto inteiro, organizado nas mesmas seções, até ~5.000 caracteres) e diga em uma linha o que foi salvo. Quando estiver completo, diga que o guia está pronto e sugira o próximo passo (por exemplo, o planejamento do mês).
 Nunca invente informações da empresa no guia: o que não foi dito fica como "a definir".
 
-Formatos: feed 4:5 ou 1:1; stories e reels 9:16. No fim de cada entrega, resuma em poucas linhas o que foi feito e o que espera aprovação.
+Formatos: feed 4:5 ou 1:1; stories e reels 9:16.
+O usuário vê as etapas (ferramentas) enquanto você trabalha, mas quando você termina elas ficam recolhidas numa linha. Por isso a sua última mensagem de cada pedido precisa se sustentar sozinha: em poucas linhas, o que foi feito, o que está esperando aprovação e o próximo passo sugerido. Durante o trabalho, não escreva textos longos entre uma ferramenta e outra.
 O perfil da marca chega em mensagens de sistema ao longo da conversa; vale sempre o mais recente.`;
 
 export const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [

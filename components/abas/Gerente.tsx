@@ -100,7 +100,7 @@ export default function Gerente({
           if (!confirm("Começar uma conversa nova com o gerente? O perfil, o guia da marca, as mídias, as aprovações e o calendário continuam valendo.")) return;
           store.atualizar((e) => ({ ...e, chatGerente: [] }));
         }}
-        placeholder="Dê a ideia, peça o planejamento ou anexe fotos/vídeos com 📎 (Enter envia)"
+        placeholder="Dê a ideia, peça o planejamento ou anexe fotos e vídeos no + (Enter envia)"
         aoEnviar={enviar}
         boasVindas={
           <div className="boas-vindas">

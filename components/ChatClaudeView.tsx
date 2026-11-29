@@ -26,7 +26,81 @@ function idsDeMidia(texto: string): string[] {
 
 const semData = (t: string) => t.replace(/^\[Agora: [^\]]*\]\n/, "");
 
-function Mensagem({ msg }: { msg: MensagemClaude }) {
+/** Um pedido do usuário começa um turno; o que vem depois (ferramentas, resultados, avisos) pertence a ele. */
+function iniciaTurno(m: MensagemClaude) {
+  if (m.role !== "user") return false;
+  return typeof m.content === "string" || m.content.some((b) => b.type === "text" || b.type === "image");
+}
+function turnos(mensagens: MensagemClaude[]) {
+  const lista: { itens: number[] }[] = [];
+  mensagens.forEach((m, i) => {
+    if (iniciaTurno(m) || !lista.length) lista.push({ itens: [i] });
+    else lista[lista.length - 1].itens.push(i);
+  });
+  return lista;
+}
+
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+/** Pedido já respondido: mostra o pedido, uma linha pequena com o que foi feito (abre se clicar) e a resposta final. */
+function TurnoConcluido({ mensagens, itens }: { mensagens: MensagemClaude[]; itens: number[] }) {
+  const [aberto, setAberto] = useState(false);
+  const [primeiro, ...resto] = itens;
+  const inicio = mensagens[primeiro];
+  const pedido = iniciaTurno(inicio) ? primeiro : null;
+  const etapas = pedido === null ? itens : resto;
+  // A resposta final é o texto da última mensagem do Claude neste turno.
+  const ultimaIa = [...etapas].reverse().find((i) => mensagens[i].role === "assistant");
+  let ferramentas = 0, imagens = 0, videos = 0, aprovacoes = 0, avisos = 0, resumida = false;
+  for (const i of etapas) {
+    const m = mensagens[i];
+    if (typeof m.content === "string") continue;
+    for (const b of m.content as { type: string; name?: string; is_error?: boolean }[]) {
+      if (b.type === "tool_use") {
+        ferramentas++;
+        if (b.name === "gerar_imagem") imagens++;
+        if (b.name === "gerar_video") videos++;
+        if (b.name === "enviar_para_aprovacao") aprovacoes++;
+      }
+      if (b.type === "tool_result" && b.is_error) avisos++;
+      if (b.type === "compaction") resumida = true;
+    }
+  }
+  const partes = [
+    imagens && plural(imagens, "imagem", "imagens"),
+    videos && plural(videos, "vídeo", "vídeos"),
+    aprovacoes && `${plural(aprovacoes, "item", "itens")} para aprovação`,
+    avisos && `⚠️ ${plural(avisos, "aviso", "avisos")}`,
+    resumida && "conversa resumida",
+  ].filter(Boolean);
+  const temEtapas = ferramentas > 0 || resumida;
+  return (
+    <>
+      {pedido !== null && <Mensagem msg={inicio} />}
+      {temEtapas && (
+        <button type="button" className={`etapas-resumo ${aberto ? "aberto" : ""}`} onClick={() => setAberto((a) => !a)} aria-expanded={aberto}>
+          <Icone nome="check" tamanho={13} />
+          <span>
+            {ferramentas ? `${plural(ferramentas, "etapa", "etapas")} concluída${ferramentas === 1 ? "" : "s"}` : "Concluído"}
+            {partes.length ? ` · ${partes.join(" · ")}` : ""}
+          </span>
+          <Icone nome="seta" tamanho={13} />
+        </button>
+      )}
+      {aberto && (
+        <div className="etapas-lista">
+          {etapas.map((i) => (
+            <Mensagem key={i} msg={mensagens[i]} parte={i === ultimaIa ? "etapas" : undefined} />
+          ))}
+        </div>
+      )}
+      {!aberto && !temEtapas && etapas.filter((i) => i !== ultimaIa).map((i) => <Mensagem key={i} msg={mensagens[i]} />)}
+      {ultimaIa !== undefined && <Mensagem msg={mensagens[ultimaIa]} parte="texto" />}
+    </>
+  );
+}
+
+function Mensagem({ msg, parte }: { msg: MensagemClaude; parte?: "texto" | "etapas" }) {
   if (msg.role === "system") {
     // Mensagens só de ajuste interno (ex.: esforço automático) não aparecem.
     if (Array.isArray(msg.content) && msg.content.length === 0) return null;
@@ -84,6 +158,8 @@ function Mensagem({ msg }: { msg: MensagemClaude }) {
   return (
     <>
       {(blocos ?? []).map((b, i) => {
+        if (parte === "texto" && b.type !== "text") return null;
+        if (parte === "etapas" && b.type === "text") return null;
         if (b.type === "text" && b.text.trim()) {
           return (
             <div key={i} className="msg ia">
@@ -187,9 +263,14 @@ export default function ChatClaudeView({
     >
       <div className="mensagens">
         {mensagens.length === 0 && boasVindas}
-        {mensagens.map((m, i) => (
-          <Mensagem key={i} msg={m} />
-        ))}
+        {turnos(mensagens).map((t, k, todos) =>
+          // O pedido em andamento mostra cada etapa ao vivo; os já concluídos recolhem as etapas numa linha.
+          ocupado && k === todos.length - 1 ? (
+            t.itens.map((i) => <Mensagem key={i} msg={mensagens[i]} />)
+          ) : (
+            <TurnoConcluido key={t.itens[0]} mensagens={mensagens} itens={t.itens} />
+          ),
+        )}
         {ocupado && <Etapa texto={etapa ?? "Pensando..."} />}
         {erro && <div className="erro-msg">{erro}</div>}
         <div ref={fim} />
