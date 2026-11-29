@@ -360,7 +360,7 @@ export default function PaginaVendas() {
         </div>
       </section>
 
-      {/* Fechamento: o antigo topo, com o fundo de bambus nas laterais e o print da plataforma */}
+      {/* Fechamento: o antigo topo, com o fundo de bambus nas laterais */}
       <section className="vendas-heroi-bloco vendas-fechamento">
         <div className="vendas-heroi-fundo" data-paralaxe="-0.25" aria-hidden="true" />
         <div className="vendas-largura vendas-heroi">
@@ -382,9 +382,6 @@ export default function PaginaVendas() {
             )}
           </div>
           <p className="ajuda" data-revelar style={{ marginTop: 10, ...atraso(4) }}>Créditos de teste grátis · sem cartão · cancele quando quiser</p>
-          <div className="vendas-print-3d" data-inclinar>
-            <img className="vendas-print" src="/vendas/central.jpg" alt="Tela da Central do gerente da Galhos" loading="lazy" />
-          </div>
         </div>
       </section>
 

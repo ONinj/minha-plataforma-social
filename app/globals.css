@@ -694,8 +694,9 @@ html:has(.vendas) { scroll-behavior: smooth; }
 .vendas-abertura + .vendas-faixa { margin-top: 0; }
 
 /* Fechamento (o antigo topo, agora no fim) */
-.vendas-fechamento { margin-top: 90px; padding-top: 30px; padding-bottom: 40px; }
-.vendas-fechamento::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 200px; background: linear-gradient(var(--bg), transparent); z-index: -1; pointer-events: none; }
+.vendas-fechamento { margin-top: 90px; padding-top: 30px; padding-bottom: 110px; }
+.vendas-fechamento::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 260px; background: linear-gradient(var(--bg), transparent); z-index: 0; pointer-events: none; }
+.vendas-fechamento .vendas-heroi { z-index: 1; }
 .vendas-fechamento .vendas-heroi { padding-top: 70px; }
 .vendas-fechamento-titulo { font-size: clamp(32px, 5.2vw, 56px) !important; line-height: 1.08; letter-spacing: -0.035em; margin: 18px auto 16px !important; }
 .vendas-fechamento .vendas-heroi > p { font-size: clamp(15px, 2vw, 18px); color: var(--texto-2); max-width: 640px; margin: 0 auto 24px; line-height: 1.6; }
