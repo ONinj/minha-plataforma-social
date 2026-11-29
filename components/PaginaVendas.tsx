@@ -6,6 +6,7 @@ import type { InfoNuvem } from "@/lib/sincronia";
 import { brl } from "@/lib/util";
 import Icone from "./Icone";
 import Login from "./Login";
+import BambuzalAnimado from "./BambuzalAnimado";
 import Logo from "./Logo";
 
 type Planos = {
@@ -71,13 +72,18 @@ function useAnimacoes(raiz: React.RefObject<HTMLDivElement | null>, deps: unknow
     );
     revelar.forEach((x) => io.observe(x));
     const paralaxe = [...el.querySelectorAll<HTMLElement>("[data-paralaxe]")];
+    const inclinar = [...el.querySelectorAll<HTMLElement>("[data-inclinar]")];
     let pedido = 0;
     const atualizar = () => {
       pedido = 0;
       const y = window.scrollY, vh = window.innerHeight;
       const total = Math.max(1, document.documentElement.scrollHeight - vh);
       el.style.setProperty("--progresso", String(Math.min(1, y / total)));
-      el.style.setProperty("--heroi", String(Math.min(1, y / (vh * 0.6))));
+      for (const x of inclinar) {
+        const r = x.getBoundingClientRect();
+        if (r.top > vh || r.bottom < 0) continue;
+        x.style.setProperty("--incl", String(Math.max(0, Math.min(1, (vh - r.top) / (vh * 0.75)))));
+      }
       el.classList.toggle("rolou", y > 20);
       for (const p of paralaxe) {
         const r = p.parentElement!.getBoundingClientRect();
@@ -169,33 +175,35 @@ export default function PaginaVendas() {
         </div>
       </header>
 
-      {/* Herói com fundo em parallax */}
-      <section className="vendas-heroi-bloco">
-        <div className="vendas-heroi-fundo" data-paralaxe="-0.35" aria-hidden="true" />
-        <div className="vendas-largura vendas-heroi">
-          <span className="etiqueta vendas-entrar" style={atraso(0)}>✨ Para social medias e agências</span>
-          <h1 className="vendas-entrar" style={atraso(1)}>
+      {/* Abertura: bambuzal animado */}
+      <section className="vendas-abertura">
+        <BambuzalAnimado />
+        <div className="vendas-abertura-brilho" aria-hidden="true" />
+        <div className="vendas-largura vendas-abertura-conteudo">
+          <span className="vendas-abertura-logo vendas-entrar" style={atraso(0)}><Logo tamanho={76} /></span>
+          <span className="etiqueta vendas-entrar" style={atraso(1)}>✨ Para social medias e agências</span>
+          <h1 className="vendas-entrar" style={atraso(2)}>
             Seu gerente de marketing com IA,
             <br />
             <span className="vendas-gradiente">do planejamento ao post publicado.</span>
           </h1>
-          <p className="vendas-entrar" style={atraso(2)}>
+          <p className="vendas-entrar" style={atraso(3)}>
             A Galhos planeja o mês, cria imagens e vídeos com as melhores IAs, edita seus vídeos, organiza as aprovações e
             publica no Instagram. Tudo no estilo de cada cliente, num lugar só.
           </p>
-          <div className="linha vendas-entrar" style={{ gap: 10, justifyContent: "center", flexWrap: "wrap", ...atraso(3) }}>
+          <div className="linha vendas-entrar" style={{ gap: 10, justifyContent: "center", flexWrap: "wrap", ...atraso(4) }}>
             <button className="botao vendas-botao-grande" onClick={() => setLogin("criar")}>
               Começar grátis
             </button>
-            <a className="botao sec" style={{ padding: "14px 22px", textDecoration: "none" }} href={dados ? "#planos" : "#recursos"}>
+            <a className="botao sec vendas-botao-vidro" href={dados ? "#planos" : "#recursos"}>
               {dados ? "Ver planos" : "Ver recursos"}
             </a>
           </div>
-          <p className="ajuda vendas-entrar" style={{ marginTop: 10, ...atraso(4) }}>Créditos de teste grátis · sem cartão · cancele quando quiser</p>
-          <div className="vendas-print-3d vendas-entrar" style={atraso(5)}>
-            <img className="vendas-print" src="/vendas/central.jpg" alt="Tela da Central do gerente da Galhos" />
-          </div>
+          <p className="ajuda vendas-entrar" style={{ marginTop: 12, ...atraso(5) }}>Créditos de teste grátis · sem cartão · cancele quando quiser</p>
         </div>
+        <a className="vendas-rolar vendas-entrar" style={atraso(7)} href="#como-funciona" aria-label="Rolar para baixo">
+          <span />
+        </a>
       </section>
 
       {/* Faixa com as IAs e recursos, passando sem parar */}
@@ -352,15 +360,31 @@ export default function PaginaVendas() {
         </div>
       </section>
 
-      <section className="vendas-final-bloco">
-        <div className="vendas-final-fundo" data-paralaxe="0.18" aria-hidden="true" />
-        <div className="vendas-largura vendas-final">
-          <span className="vendas-final-logo" data-revelar="zoom"><Logo tamanho={64} /></span>
-          <h2 data-revelar>Comece hoje, de graça</h2>
-          <p className="ajuda" data-revelar style={atraso(1)}>Crie a conta, monte o perfil da primeira marca e peça o planejamento do mês. Leva 5 minutos.</p>
-          <button className="botao vendas-botao-grande" data-revelar style={atraso(2)} onClick={() => setLogin("criar")}>
-            Criar minha conta grátis
-          </button>
+      {/* Fechamento: o antigo topo, com o fundo de bambus nas laterais e o print da plataforma */}
+      <section className="vendas-heroi-bloco vendas-fechamento">
+        <div className="vendas-heroi-fundo" data-paralaxe="-0.25" aria-hidden="true" />
+        <div className="vendas-largura vendas-heroi">
+          <span className="etiqueta" data-revelar>✨ Leva 5 minutos para começar</span>
+          <h2 className="vendas-fechamento-titulo" data-revelar style={atraso(1)}>
+            Comece hoje, <span className="vendas-gradiente">de graça.</span>
+          </h2>
+          <p data-revelar style={atraso(2)}>
+            Crie a conta, monte o perfil da primeira marca e peça o planejamento do mês. O gerente faz o trabalho pesado e você só aprova.
+          </p>
+          <div className="linha" style={{ gap: 10, justifyContent: "center", flexWrap: "wrap", ...atraso(3) }} data-revelar>
+            <button className="botao vendas-botao-grande" onClick={() => setLogin("criar")}>
+              Criar minha conta grátis
+            </button>
+            {zap && (
+              <a className="botao sec vendas-botao-vidro" href={zap} target="_blank" rel="noreferrer">
+                Falar no WhatsApp
+              </a>
+            )}
+          </div>
+          <p className="ajuda" data-revelar style={{ marginTop: 10, ...atraso(4) }}>Créditos de teste grátis · sem cartão · cancele quando quiser</p>
+          <div className="vendas-print-3d" data-inclinar>
+            <img className="vendas-print" src="/vendas/central.jpg" alt="Tela da Central do gerente da Galhos" loading="lazy" />
+          </div>
         </div>
       </section>
 

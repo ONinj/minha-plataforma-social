@@ -592,7 +592,7 @@ html:has(.vendas) { scroll-behavior: smooth; }
 
 /* print do herói "deitado" que se endireita ao rolar */
 .vendas-print-3d { perspective: 1400px; margin-top: 44px; }
-.vendas-print-3d .vendas-print { margin: 0; transform-origin: center top; transform: rotateX(calc((1 - var(--heroi)) * 20deg)) scale(calc(0.92 + var(--heroi) * 0.08)); transition: transform .1s linear; box-shadow: 0 40px 120px -30px rgba(139, 92, 246, .7), 0 0 0 1px rgba(255, 255, 255, .06); }
+.vendas-print-3d .vendas-print { margin: 0; transform-origin: center top; transform: rotateX(calc((1 - var(--incl, 0)) * 22deg)) scale(calc(0.9 + var(--incl, 0) * 0.1)); transition: transform .1s linear; box-shadow: 0 40px 120px -30px rgba(139, 92, 246, .7), 0 0 0 1px rgba(255, 255, 255, .06); }
 
 /* faixa que passa sem parar */
 .vendas-faixa { position: relative; overflow: hidden; border-block: 1px solid var(--borda); background: rgba(255, 255, 255, .02); padding: 14px 0; margin-top: 30px; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
@@ -674,4 +674,35 @@ html:has(.vendas) { scroll-behavior: smooth; }
   .vendas-entrar, [data-revelar] { opacity: 1 !important; transform: none !important; animation: none !important; filter: none !important; }
   .vendas-faixa-trilho, .vendas-final-logo.visivel { animation: none; }
   .vendas-print-3d .vendas-print { transform: none; }
+}
+
+/* ---------------- Abertura com bambuzal animado ---------------- */
+.vendas-abertura { position: relative; min-height: 100svh; margin-top: -61px; padding: 120px 0 140px; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; isolation: isolate;
+  background: radial-gradient(1100px 520px at 50% 108%, rgba(139, 92, 246, .55), transparent 70%), radial-gradient(700px 300px at 50% 55%, rgba(34, 211, 238, .08), transparent 70%), linear-gradient(#07080d, #0d0b1a 70%, #120d26); }
+.bambuzal-animado { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; image-rendering: pixelated; }
+.vendas-abertura-brilho { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 46% 42% at 50% 46%, rgba(7, 8, 13, .82), rgba(7, 8, 13, .35) 60%, transparent 80%), linear-gradient(rgba(7, 8, 13, .55), transparent 22%, transparent 62%, rgba(7, 8, 13, .7) 86%, var(--bg)); }
+.vendas-abertura-conteudo { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.vendas-abertura-conteudo h1 { font-size: clamp(32px, 5.2vw, 60px); line-height: 1.06; letter-spacing: -0.035em; margin: 18px auto 16px; max-width: 1040px; text-shadow: 0 4px 30px rgba(7, 8, 13, .9); }
+.vendas-abertura-conteudo > p { font-size: clamp(15px, 2vw, 18px); color: #c3c8d8; max-width: 660px; margin: 0 auto 24px; line-height: 1.6; text-shadow: 0 2px 16px rgba(7, 8, 13, .95); }
+.vendas-abertura-logo { display: inline-block; margin-bottom: 10px; filter: drop-shadow(0 12px 34px rgba(139, 92, 246, .8)); }
+.vendas-abertura-logo img { animation: vendasFlutuar 4.5s ease-in-out 1.2s infinite; }
+.vendas-botao-vidro { padding: 14px 22px !important; text-decoration: none; background: rgba(255, 255, 255, .06) !important; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.vendas-rolar { position: absolute; bottom: 30px; left: 50%; margin-left: -13px; width: 26px; height: 42px; border: 2px solid rgba(255, 255, 255, .35); border-radius: 14px; display: flex; justify-content: center; padding-top: 7px; z-index: 2; }
+.vendas-rolar span { width: 4px; height: 8px; border-radius: 2px; background: #fff; animation: vendasRolar 1.8s ease-in-out infinite; }
+@keyframes vendasRolar { 0% { opacity: 0; transform: translateY(-3px); } 40% { opacity: 1; } 80%, 100% { opacity: 0; transform: translateY(12px); } }
+.vendas-abertura + .vendas-faixa { margin-top: 0; }
+
+/* Fechamento (o antigo topo, agora no fim) */
+.vendas-fechamento { margin-top: 90px; padding-top: 30px; padding-bottom: 40px; }
+.vendas-fechamento::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 200px; background: linear-gradient(var(--bg), transparent); z-index: -1; pointer-events: none; }
+.vendas-fechamento .vendas-heroi { padding-top: 70px; }
+.vendas-fechamento-titulo { font-size: clamp(32px, 5.2vw, 56px) !important; line-height: 1.08; letter-spacing: -0.035em; margin: 18px auto 16px !important; }
+.vendas-fechamento .vendas-heroi > p { font-size: clamp(15px, 2vw, 18px); color: var(--texto-2); max-width: 640px; margin: 0 auto 24px; line-height: 1.6; }
+@media (max-width: 700px) {
+  .vendas-abertura { padding: 100px 0 120px; }
+  .vendas-rolar { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vendas-abertura-logo img, .vendas-rolar span { animation: none; }
 }
