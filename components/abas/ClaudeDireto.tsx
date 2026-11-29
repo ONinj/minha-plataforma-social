@@ -30,6 +30,7 @@ export default function ClaudeDireto() {
         messages: store.obter().chatClaude,
         effort: "medium",
         uso: "Chat Claude",
+        conversa: true,
       });
       store.atualizar((e) => ({
         ...e,

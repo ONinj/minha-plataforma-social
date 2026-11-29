@@ -116,6 +116,21 @@ export async function GET(req: Request) {
     if (process.env.ASAAS_API_KEY && !asaasEmProducao()) alertas.push({ nivel: "aviso", texto: "A cobrança está em modo de teste (sandbox). Para receber de verdade, coloque ASAAS_AMBIENTE = producao na Vercel." });
     if (!process.env.ASAAS_API_KEY) alertas.push({ nivel: "aviso", texto: "A cobrança (Asaas) ainda não está configurada." });
 
+    // Consumo do Claude nos últimos 30 dias (só números: tokens, cache e custo por tipo de uso).
+    let claude: { uso: string; chamadas: number; entrada: number; saida: number; lido: number; gravado: number; resumos: number; usd: number }[] = [];
+    try {
+      claude = (
+        await db`select coalesce(meta->'claude'->>'uso', 'Claude') as uso, count(*)::int as chamadas,
+            coalesce(sum((meta->'claude'->>'ent')::numeric), 0) as entrada, coalesce(sum((meta->'claude'->>'sai')::numeric), 0) as saida,
+            coalesce(sum((meta->'claude'->>'lido')::numeric), 0) as lido, coalesce(sum((meta->'claude'->>'gravado')::numeric), 0) as gravado,
+            count(*) filter (where (meta->'claude'->>'resumo')::boolean)::int as resumos, coalesce(sum(custo_usd), 0) as usd
+          from movimentos where meta ? 'claude' and criado_em > now() - interval '30 days'
+          group by 1 order by usd desc limit 12`
+      ).map((r) => ({ uso: r.uso, chamadas: r.chamadas, entrada: Number(r.entrada), saida: Number(r.saida), lido: Number(r.lido), gravado: Number(r.gravado), resumos: r.resumos, usd: Number(r.usd) }));
+    } catch {
+      claude = []; // banco sem a coluna meta (migração 007 ainda não rodada)
+    }
+
     const integracoes = [
       { nome: "Claude (Anthropic)", ok: !!process.env.ANTHROPIC_API_KEY },
       { nome: "Imagens e vídeos (fal.ai)", ok: !!process.env.FAL_KEY },
@@ -151,6 +166,7 @@ export async function GET(req: Request) {
       config: { cambio, margem, alerta_gasto_mensal: alertaGasto, dolar_hoje: dolar },
       alertas,
       integracoes,
+      claude,
     });
   } catch (e) {
     return responderErro(e);

@@ -1,5 +1,6 @@
 "use client";
 
+import { consumoDaResposta, custoEmDolar } from "./custoClaude";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { useStore } from "./store";
 import { PRECOS_CLAUDE, type Configuracoes, type MensagemClaude, type Midia } from "./tipos";
@@ -48,13 +49,25 @@ export async function chamarClaude(
     modelo?: string;
     /** Como aparece no extrato de créditos (ex.: "Gerente"). */
     uso?: string;
+    /** Conversa longa: cache de 1 hora e resumo automático quando ficar grande. */
+    conversa?: boolean;
   },
 ): Promise<Anthropic.Beta.BetaMessage> {
   const config = store.obter().config;
   if (!MODO_NUVEM && !config.chaveAnthropic) throw new Error("Cadastre a chave da Anthropic em Configurações.");
   const resposta = await postJSON<Anthropic.Beta.BetaMessage>(
     "/api/claude",
-    { model: params.modelo ?? config.modeloClaude, system: params.system, messages: params.messages, tools: params.tools, effort: params.effort, uso: params.uso },
+    {
+      model: params.modelo ?? config.modeloClaude,
+      system: params.system,
+      messages: params.messages,
+      tools: params.tools,
+      // "auto" é resolvido pelo gerente (esforço por mensagem); aqui vai o nível de base.
+      effort: params.effort === "auto" ? "medium" : params.effort,
+      uso: params.uso,
+      cacheLongo: params.conversa,
+      compactar: params.conversa,
+    },
     hAnthropic(config),
   );
   store.registrarGasto("claude", custoClaude(resposta));
@@ -62,11 +75,7 @@ export async function chamarClaude(
 }
 
 function custoClaude(r: Anthropic.Beta.BetaMessage): number {
-  const [entrada, saida] = PRECOS_CLAUDE[r.model] ?? PRECOS_CLAUDE["claude-opus-5-5"];
-  const u = r.usage;
-  const tokensEntrada =
-    (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.1;
-  return (tokensEntrada * entrada + (u.output_tokens ?? 0) * saida) / 1_000_000;
+  return custoEmDolar(consumoDaResposta(r.usage), (PRECOS_CLAUDE[r.model] ?? PRECOS_CLAUDE["claude-opus-5-5"]) as [number, number]);
 }
 
 // ---------------- Imagens (Nano Banana pelo fal.ai) ----------------

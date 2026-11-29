@@ -96,6 +96,10 @@ export default function Gerente({
         erro={erro}
         permitirAnexos
         anexosIniciais={anexosIniciais}
+        aoNovaConversa={() => {
+          if (!confirm("Começar uma conversa nova com o gerente? O perfil, o guia da marca, as mídias, as aprovações e o calendário continuam valendo.")) return;
+          store.atualizar((e) => ({ ...e, chatGerente: [] }));
+        }}
         placeholder="Dê a ideia, peça o planejamento ou anexe fotos/vídeos com 📎 (Enter envia)"
         aoEnviar={enviar}
         boasVindas={

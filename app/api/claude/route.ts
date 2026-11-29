@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { consumoDaResposta, custoEmDolar } from "@/lib/custoClaude";
 import {
   MODO_NUVEM,
   acertar,
@@ -24,7 +25,21 @@ type Corpo = {
   maxTokens?: number;
   /** Para o extrato: o que foi feito (ex.: "Gerente", "Descrição da biblioteca"). */
   uso?: string;
+  /** Conversas longas (gerente, chat): cache de 1 hora, para pausas entre mensagens não custarem a conversa inteira de novo. */
+  cacheLongo?: boolean;
+  /** Resume sozinho as partes antigas quando a conversa fica grande. */
+  compactar?: boolean;
 };
+
+// Quando a conversa passa deste tamanho, a parte antiga vira um resumo (as imagens antigas saem da memória).
+const LIMITE_PARA_RESUMIR = 60_000;
+const INSTRUCOES_DO_RESUMO = `Resuma a conversa até aqui para o trabalho continuar sem perder nada importante. Escreva em português, em tópicos curtos:
+- Pedidos e decisões do usuário (o que aprovou, recusou ou pediu para ajustar, e por quê).
+- Preferências de estilo, tom, cores e formatos que ele mostrou.
+- Briefing e planejamento combinados (datas, formatos, temas, publicação automática ou manual).
+- Toda mídia e aprovação citada, com o id exato ([midia:...] e ids de aprovação) e o que é cada uma.
+- Vídeos ainda em produção e tarefas pendentes, e qual é o próximo passo.
+Não inclua cumprimentos nem explicações já superadas. Nunca invente ou altere ids.`;
 
 const ORDEM_ESFORCO = ["low", "medium", "high", "xhigh", "max"];
 const MAX_TOKENS = 16000; // acima disso a biblioteca da Anthropic exige streaming
@@ -35,6 +50,8 @@ const MAX_TOKENS = 16000; // acima disso a biblioteca da Anthropic exige streami
  */
 function tokensDeEntrada(corpo: Corpo): number {
   let tokens = (corpo.system?.length ?? 0) / 3.5 + JSON.stringify(corpo.tools ?? []).length / 3.5;
+  // Depois de um resumo automático, a API só lê dali em diante.
+  const ultimoResumo = corpo.messages.findLastIndex((m) => Array.isArray(m.content) && m.content.some((b) => (b as { type?: string }).type === "compaction"));
   const visitar = (v: unknown): void => {
     if (typeof v === "string") tokens += v.length / 3.5;
     else if (Array.isArray(v)) v.forEach(visitar);
@@ -47,7 +64,7 @@ function tokensDeEntrada(corpo: Corpo): number {
       } else Object.entries(o).forEach(([k, x]) => k !== "signature" && visitar(x));
     }
   };
-  visitar(corpo.messages);
+  visitar(ultimoResumo >= 0 ? corpo.messages.slice(ultimoResumo) : corpo.messages);
   return Math.ceil(tokens);
 }
 
@@ -58,8 +75,12 @@ export async function POST(req: Request) {
     if (MODO_NUVEM) {
       ctx = await contexto(req);
       exigirRecurso(ctx.recursos.claude.includes(corpo.model), `O modelo ${corpo.model} não está no seu plano.`);
-      if (corpo.effort && ORDEM_ESFORCO.indexOf(corpo.effort) > ORDEM_ESFORCO.indexOf(ctx.recursos.esforco_max)) {
-        corpo.effort = ctx.recursos.esforco_max;
+      const teto = ORDEM_ESFORCO.indexOf(ctx.recursos.esforco_max);
+      if (corpo.effort && ORDEM_ESFORCO.indexOf(corpo.effort) > teto) corpo.effort = ctx.recursos.esforco_max;
+      // O esforço também pode mudar no meio da conversa (mensagem de sistema só com o esforço): respeita o limite do plano.
+      for (const m of corpo.messages as { role: string; output_config?: { effort?: string } }[]) {
+        const ef = m.role === "system" ? m.output_config?.effort : undefined;
+        if (ef && (ORDEM_ESFORCO.indexOf(ef) < 0 || ORDEM_ESFORCO.indexOf(ef) > teto)) m.output_config!.effort = ctx.recursos.esforco_max;
       }
     }
     const apiKey = chaveAnthropic(req);
@@ -75,37 +96,47 @@ export async function POST(req: Request) {
     const client = new Anthropic({ apiKey });
     let resposta: Anthropic.Beta.BetaMessage;
     try {
+      const ttl = corpo.cacheLongo ? ({ type: "ephemeral", ttl: "1h" } as const) : ({ type: "ephemeral" } as const);
       resposta = await client.beta.messages.create({
-      model: corpo.model,
-      max_tokens: maxTokens,
-      system: corpo.system
-        ? [{ type: "text", text: corpo.system, cache_control: { type: "ephemeral" } }]
-        : undefined,
-      messages: corpo.messages,
-      tools: corpo.tools && corpo.tools.length > 0 ? corpo.tools : undefined,
-      output_config: corpo.effort ? { effort: corpo.effort } : undefined,
-      // Se algum trecho antigo da conversa não bater com o raciocínio salvo, a API
-      // descarta esse raciocínio e segue, em vez de travar a conversa com erro 400.
-      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
-      // Se o modelo recusar por política, a API tenta outro modelo automaticamente.
-      betas: ["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"],
-      fallbacks: "default",
-      // Cache automático do histórico: deixa as conversas longas bem mais baratas.
-      cache_control: { type: "ephemeral" },
-    });
+        model: corpo.model,
+        max_tokens: maxTokens,
+        // Instruções fixas + ferramentas: guardadas no cache (são iguais em todas as chamadas).
+        system: corpo.system ? [{ type: "text", text: corpo.system, cache_control: ttl }] : undefined,
+        messages: corpo.messages,
+        tools: corpo.tools && corpo.tools.length > 0 ? corpo.tools : undefined,
+        output_config: corpo.effort ? { effort: corpo.effort } : undefined,
+        // Se algum trecho antigo da conversa não bater com o raciocínio salvo, a API
+        // descarta esse raciocínio e segue, em vez de travar a conversa com erro 400.
+        thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
+        betas: [
+          "server-side-fallback-2026-07-01", // se o modelo recusar por política, outro modelo continua
+          "thinking-binding-controls-2026-08-01",
+          "mid-conversation-output-config-2026-07-01", // esforço por mensagem sem perder o cache
+          ...(corpo.compactar ? ["compact-2026-01-12" as const] : []),
+        ],
+        fallbacks: "default",
+        ...(corpo.compactar
+          ? { context_management: { edits: [{ type: "compact_20260112" as const, trigger: { type: "input_tokens" as const, value: LIMITE_PARA_RESUMIR }, instructions: INSTRUCOES_DO_RESUMO }] } }
+          : {}),
+        // Cache automático do histórico: deixa as conversas longas bem mais baratas.
+        cache_control: ttl,
+      });
     } catch (erro) {
       if (ctx && reserva) await acertar(ctx, reserva.ref, 0).catch(() => {});
       throw erro;
     }
 
     if (ctx && reserva) {
-      // Acerta pelo uso real de tokens do modelo que respondeu.
-      const [entrada, saida] = ctx.precos.claude[resposta.model] ?? ctx.precos.claude[corpo.model] ?? [4, 20];
-      const u = resposta.usage;
-      const tokensEntrada =
-        (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) * 1.25 + (u.cache_read_input_tokens ?? 0) * 0.1;
-      const usd = (tokensEntrada * entrada + (u.output_tokens ?? 0) * saida) / 1_000_000;
-      await acertar(ctx, reserva.ref, usdParaCreditos(ctx, usd), { custoUsd: usd, descricao: `${corpo.uso ?? "Claude"} · ${resposta.model}` });
+      // Acerta pelo uso real de tokens do modelo que respondeu (somando o resumo automático, se houve).
+      const preco = (ctx.precos.claude[resposta.model] ?? ctx.precos.claude[corpo.model] ?? [4, 20]) as [number, number];
+      const c = consumoDaResposta(resposta.usage);
+      const usd = custoEmDolar(c, preco);
+      await acertar(ctx, reserva.ref, usdParaCreditos(ctx, usd), {
+        custoUsd: usd,
+        descricao: `${corpo.uso ?? "Claude"} · ${resposta.model}${c.compactou ? " · conversa resumida" : ""}`,
+        // Para o painel de consumo (só números, nada do conteúdo da conversa).
+        meta: { claude: { uso: corpo.uso ?? "Claude", modelo: resposta.model, esforco: corpo.effort ?? null, ent: c.entrada, sai: c.saida, lido: c.cacheLido, gravado: c.cache5m + c.cache1h, resumo: c.compactou } },
+      });
     }
     return comSaldo(Response.json(resposta), ctx);
   } catch (erro) {

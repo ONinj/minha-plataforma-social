@@ -707,3 +707,5 @@ html:has(.vendas) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
   .vendas-abertura-logo img, .vendas-rolar span { animation: none; }
 }
+.chat-nova { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 6px 4px 0; flex-wrap: wrap; }
+.chat-nova .ajuda { font-size: 12px; margin: 0; }

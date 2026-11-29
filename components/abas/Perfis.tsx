@@ -7,6 +7,7 @@ import { CORES, type Marca } from "@/lib/tipos";
 import Icone, { Avatar } from "../Icone";
 import { CartaoMetricool, LinhaCota } from "../Metricool";
 import ManualMarca from "../ManualMarca";
+import { kitVisual } from "@/lib/otimizacao";
 
 const REDES_CONEXAO: { chave: keyof Marca["redes"]; nome: string }[] = [
   { chave: "instagram", nome: "Instagram" },
@@ -86,6 +87,8 @@ export default function Perfis({ falarComGerente }: { falarComGerente: (t: strin
           </button>
         </div>
       </div>
+
+      <KitVisual key={`kit-${marca.id}`} />
 
       <ManualMarca key={marca.id} falarComGerente={falarComGerente} />
 
@@ -233,6 +236,57 @@ function CartaoInstagram() {
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+/** Kit visual que a plataforma acrescenta sozinha em todo pedido de imagem e vídeo deste perfil. */
+function KitVisual() {
+  const store = useStore();
+  const { marca, editarMarca } = store;
+  const automatico = kitVisual({ ...marca, kitVisual: "" });
+  const [texto, setTexto] = useState(marca.kitVisual ?? "");
+  const ligado = marca.kitAutomatico !== false;
+  return (
+    <div className="cartao" style={{ marginBottom: 18 }}>
+      <h3>
+        <Icone nome="imagem" /> Kit visual para as IAs
+      </h3>
+      <p className="ajuda" style={{ marginTop: -4 }}>
+        A plataforma acrescenta isto sozinha em todo pedido de imagem e vídeo deste perfil: as peças saem com a cara da marca e o
+        gerente não precisa repetir (gasta menos créditos).
+      </p>
+      <label className="linha" style={{ gap: 8, marginBottom: 10 }}>
+        <input type="checkbox" checked={ligado} onChange={(e) => editarMarca(marca.id, { kitAutomatico: e.target.checked })} />
+        Aplicar automaticamente
+      </label>
+      <textarea
+        rows={3}
+        value={texto}
+        disabled={!ligado}
+        maxLength={600}
+        onChange={(e) => setTexto(e.target.value)}
+        placeholder={automatico || "Ex.: paleta marrom café #6B4226 e creme #F3E9DC; fotos com luz natural e fundo de madeira; tipografia serifada elegante; evitar fundos neon e banco de imagem"}
+      />
+      <p className="ajuda" style={{ fontSize: 12, margin: "6px 0 0" }}>
+        {texto.trim()
+          ? "Usando o texto acima."
+          : automatico
+            ? "Em branco: usa o kit montado das respostas do perfil (mostrado em cinza)."
+            : "Responda as perguntas de identidade visual do perfil (cores, estilo) ou escreva o kit aqui."}
+      </p>
+      <div className="linha" style={{ justifyContent: "flex-end", marginTop: 10 }}>
+        <button
+          className="botao"
+          disabled={texto === (marca.kitVisual ?? "")}
+          onClick={() => {
+            editarMarca(marca.id, { kitVisual: texto.trim() });
+            store.avisar("Kit visual salvo. Vale para as próximas imagens e vídeos.", "ok");
+          }}
+        >
+          Salvar kit
+        </button>
+      </div>
     </div>
   );
 }

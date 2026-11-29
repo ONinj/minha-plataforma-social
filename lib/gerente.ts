@@ -4,6 +4,18 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { useStore } from "./store";
 import { chamarClaude, custoEstimadoVideo, gerarImagem, iniciarVideo } from "./servicos";
 import type { Aprovacao, MensagemClaude, Midia, TipoConteudo } from "./tipos";
+import {
+  aprendizados,
+  esforcoAtual,
+  esforcoDoPedido,
+  kitVisual,
+  limitarEsforco,
+  mensagemDeEsforco,
+  promptDeImagem,
+  promptDeVideo,
+  ultimosAprendizadosEnviados,
+  usarKit,
+} from "./otimizacao";
 import { mensagemDePerfil, textoDoPerfil } from "./perfil";
 import { textoCusto } from "./custo";
 import { resumoPublicacaoParaGerente } from "./instagram";
@@ -73,14 +85,18 @@ Se o perfil da marca estiver vazio, antes de produzir peças peça o essencial e
 Pedidos com mais de 2 vídeos ou mais de 5 imagens: mostre antes o plano em lista curta (peças, formato, IA usada) com o custo estimado em reais e espere o OK. Pedidos pequenos e claros: execute direto.
 
 ## Como escrever os prompts
-- Imagem: assunto principal; composição e enquadramento; cenário; luz; estilo e paleta (cores do perfil); texto exato entre aspas com posição e estilo da letra (no máximo 8 palavras na arte); proporção. Seja específico e visual, sem adjetivos vagos.
-- Vídeo: primeira cena; ação em sequência com o tempo aproximado de cada parte; movimento de câmera; luz e estilo; som/áudio; duração (Veo até 8 s). No Seedance com referência, chame o vídeo de @Video1 e a imagem de @Image1 e diga o que manter e o que mudar.
-- Para manter o visual consistente entre peças, gere uma imagem de referência e reutilize-a (imagem_inicial ou referencias). Imagens feitas por IA só viram referência com aprovação do usuário (a plataforma pede sozinha); fotos enviadas pelo usuário já estão liberadas.
+A plataforma completa cada pedido sozinha: acrescenta a identidade visual do perfil (cores, estilo, fontes, o que evitar), os cuidados padrão de qualidade e, nas imagens, o texto da arte escrito do jeito exato. Então não repita isso no prompt: escreva só a cena, em português ou inglês, com frases concretas.
+- Imagem (prompt): assunto principal; composição e enquadramento (ex.: close, plano médio, vista de cima); cenário; luz (ex.: luz natural lateral da manhã); estilo (ex.: foto de produto em estúdio, ilustração flat); onde fica o espaço livre para o texto. O texto que vai escrito na arte vai em texto_na_arte (até 8 palavras); o que não pode aparecer, em evitar.
+- Vídeo (prompt): primeira cena; ação em sequência com o tempo aproximado de cada parte; movimento de câmera; luz; som/áudio; duração (Veo até 8 s). No Seedance com referência, chame o vídeo de @Video1 e a imagem de @Image1 e diga o que manter e o que mudar.
+- Evite adjetivos vagos ("lindo", "incrível", "profissional"): descreva o que se vê.
+- Para manter o visual consistente entre peças (carrossel, série), gere uma imagem de referência e reutilize-a (imagem_inicial ou referencias). Imagens feitas por IA só viram referência com aprovação do usuário (a plataforma pede sozinha); fotos enviadas pelo usuário já estão liberadas.
+- Às vezes a mensagem do usuário traz "[Aprendizados deste perfil]": são ajustes pedidos e peças aprovadas. Siga e não repita os erros listados.
 
 ## Economia
 - Revise cada imagem gerada (você a recebe). Refaça no máximo 2 vezes por peça, sempre com o prompt corrigido e dizendo o que mudou.
 - Não gere de novo o que já existe: confira listar_midias e a biblioteca.
-- Respostas curtas e organizadas. Não repita o planejamento inteiro a cada mensagem; mostre só o que mudou.
+- Respostas curtas e organizadas, sem introduções nem repetir o pedido do usuário. Não repita o planejamento inteiro a cada mensagem; mostre só o que mudou.
+- Use as ferramentas de consulta só quando precisar da informação (não liste mídias ou o calendário "por garantia").
 - Vídeos levam alguns minutos; inclua o id do vídeo nas mídias da aprovação e siga com o resto, sem esperar.
 
 ## Planejamento mensal
@@ -113,7 +129,13 @@ export const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [
       type: "object",
       properties: {
         titulo: { type: "string", description: "Nome curto da peça, ex.: 'Card dica 1 - semana 2'" },
-        prompt: { type: "string", description: "Prompt detalhado para o gerador de imagens" },
+        prompt: {
+          type: "string",
+          description:
+            "A cena: assunto, composição e enquadramento, cenário, luz, estilo da foto/arte. Sem o texto da arte, sem cores e estilo da marca e sem a lista do que evitar (a plataforma acrescenta).",
+        },
+        texto_na_arte: { type: "string", description: "Texto exato que deve aparecer escrito na imagem, com até 8 palavras (deixe vazio se não tiver texto)" },
+        evitar: { type: "string", description: "O que NÃO pode aparecer nesta peça, além do padrão (ex.: 'pessoas', 'fundo branco')" },
         proporcao: { type: "string", enum: ["1:1", "4:5", "9:16", "16:9", "3:4"] },
         referencias: {
           type: "array",
@@ -133,7 +155,11 @@ export const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [
       properties: {
         titulo: { type: "string" },
         provedor: { type: "string", enum: ["veo", "seedance"] },
-        prompt: { type: "string", description: "Prompt detalhado: cena, ação, câmera, estilo, áudio" },
+        prompt: {
+          type: "string",
+          description: "Primeira cena; ação em sequência com o tempo de cada parte; movimento de câmera; luz; som/áudio. Sem cores/estilo da marca e sem o que evitar (a plataforma acrescenta).",
+        },
+        evitar: { type: "string", description: "O que NÃO pode aparecer neste vídeo, além do padrão" },
         proporcao: { type: "string", enum: ["9:16", "16:9"] },
         imagem_inicial: { type: "string", description: "Id de uma imagem para servir de primeiro quadro / referência" },
         video_referencia: {
@@ -251,9 +277,15 @@ async function executar(
           const problema = await checarReferencias(store, refs, `para criar "${String(entrada.titulo ?? "imagem")}"`, interacoes);
           if (problema) return erro(problema);
         }
+        const marca = store.marca;
         const { midias, texto } = await gerarImagem(store, {
           titulo: String(entrada.titulo ?? "Imagem"),
-          prompt: String(entrada.prompt ?? ""),
+          prompt: promptDeImagem({
+            prompt: String(entrada.prompt ?? ""),
+            textoNaArte: entrada.texto_na_arte ? String(entrada.texto_na_arte) : undefined,
+            evitar: entrada.evitar ? String(entrada.evitar) : undefined,
+            kit: usarKit(marca) ? kitVisual(marca) : "",
+          }),
           proporcao: entrada.proporcao as string | undefined,
           referencias: refs,
         });
@@ -293,7 +325,11 @@ async function executar(
         const midia = await iniciarVideo(store, {
           provedor,
           titulo: String(entrada.titulo ?? "Vídeo"),
-          prompt: String(entrada.prompt ?? ""),
+          prompt: promptDeVideo({
+            prompt: String(entrada.prompt ?? ""),
+            evitar: entrada.evitar ? String(entrada.evitar) : undefined,
+            kit: usarKit(store.marca) ? kitVisual(store.marca) : "",
+          }),
           proporcao: entrada.proporcao as string | undefined,
           imagemId: entrada.imagem_inicial as string | undefined,
           videoReferenciaId: entrada.video_referencia as string | undefined,
@@ -404,7 +440,7 @@ async function executar(
             .filter((a) => a.status === "pendente" || a.status === "ajuste")
             .map((a) => ({ id: a.id, titulo: a.titulo, tipo: a.tipo, data: a.dataPublicacao, status: a.status, feedback: a.feedback })),
         };
-        return ok(JSON.stringify(resumo, null, 1));
+        return ok(JSON.stringify(resumo));
       }
 
       case "listar_midias": {
@@ -413,7 +449,7 @@ async function executar(
           .midias.filter((m) => !m.naBiblioteca)
           .slice(0, 40)
           .map((m) => ({ id: m.id, tipo: m.tipo, titulo: m.titulo, origem: m.origem, status: m.status }));
-        return ok(JSON.stringify(lista, null, 1));
+        return ok(JSON.stringify(lista));
       }
 
       default:
@@ -438,7 +474,20 @@ export async function rodarGerente(
 ) {
   const hoje = new Date().toLocaleString("pt-BR", { dateStyle: "full", timeStyle: "short" });
   const tamanhoAntes = store.obter().chatGerente.length;
-  const conteudo = await montarMensagem(store, `[Agora: ${hoje}]\n${texto}`, anexos);
+  const { config, aprovacoes, midias } = store.obter();
+  // Esforço automático: muda por mensagem (sem perder o cache), dentro do limite do plano.
+  if (config.esforcoGerente === "auto") {
+    const desejado = limitarEsforco(esforcoDoPedido(texto, anexos.length > 0), store.nuvem?.recursos.esforco_max);
+    if (desejado !== esforcoAtual(store.obter().chatGerente, "medium")) adicionarMensagem(store, mensagemDeEsforco(desejado));
+  }
+  // Aprendizados do perfil (aprovações e ajustes): só vão quando mudaram desde a última vez.
+  const novos = aprendizados(aprovacoes, midias);
+  const extra = novos && novos !== ultimosAprendizadosEnviados(store.obter().chatGerente) ? novos : "";
+  const base = await montarMensagem(store, `[Agora: ${hoje}]\n${texto}`, anexos);
+  // Os aprendizados vão num bloco à parte (não aparecem como fala do usuário na tela).
+  const conteudo: Anthropic.Beta.BetaMessageParam["content"] = extra
+    ? [{ type: "text", text: extra }, ...(typeof base === "string" ? [{ type: "text" as const, text: base }] : base)]
+    : base;
   const pendentes = resultadosInterrompidos(store.obter().chatGerente);
   adicionarMensagem(store, {
     role: "user",
@@ -460,6 +509,7 @@ export async function rodarGerente(
         tools: FERRAMENTAS,
         effort: config.esforcoGerente,
         uso: "Gerente",
+        conversa: true,
       });
     } catch (e) {
       // Se falhou logo na primeira chamada, desfaz a mensagem enviada para a conversa

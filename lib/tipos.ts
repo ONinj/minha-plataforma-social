@@ -99,7 +99,8 @@ export type Configuracoes = {
   /** Chave de API do Google Cloud só para ler pastas públicas do Google Drive (opcional). */
   chaveDrive: string;
   modeloClaude: string;
-  esforcoGerente: "low" | "medium" | "high" | "xhigh" | "max";
+  /** "auto": a plataforma escolhe o esforço de cada mensagem (conversa simples gasta menos; planejamento pensa mais). */
+  esforcoGerente: "auto" | "low" | "medium" | "high" | "xhigh" | "max";
   modeloImagemFal: string;
   modeloVeoFal: string;
   prefixoSeedance: string;
@@ -133,6 +134,10 @@ export type Marca = {
   guiaArquivo?: { nome: string; em: string };
   /** Respostas do questionário "Criar perfil da marca" (para refazer depois). */
   respostasPerfil?: Record<string, string | string[]>;
+  /** Kit visual que a plataforma acrescenta sozinha aos pedidos de imagem e vídeo (vazio = montado do perfil). */
+  kitVisual?: string;
+  /** false = não acrescentar o kit visual automaticamente. */
+  kitAutomatico?: boolean;
   redes: { instagram?: string; tiktok?: string; facebook?: string; youtube?: string };
   criadoEm: string;
   midias: Midia[];
@@ -186,7 +191,7 @@ export const CONFIG_PADRAO: Configuracoes = {
   chaveFal: "",
   chaveDrive: "",
   modeloClaude: "claude-opus-5-5",
-  esforcoGerente: "medium",
+  esforcoGerente: "auto",
   modeloImagemFal: "fal-ai/nano-banana-2",
   modeloVeoFal: "fal-ai/veo3.1/fast",
   prefixoSeedance: "bytedance/seedance-2.5",

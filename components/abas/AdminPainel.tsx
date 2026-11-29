@@ -23,7 +23,50 @@ type Painel = {
   config: { cambio: number; margem: number; alerta_gasto_mensal: number; dolar_hoje: number | null };
   alertas: { nivel: "erro" | "aviso" | "info"; texto: string }[];
   integracoes: { nome: string; ok: boolean; detalhe?: string }[];
+  claude?: { uso: string; chamadas: number; entrada: number; saida: number; lido: number; gravado: number; resumos: number; usd: number }[];
 };
+
+const milhares = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} mi` : n >= 1e3 ? `${(n / 1e3).toFixed(0)} mil` : String(Math.round(n)));
+
+/** Consumo do Claude: mostra se o cache está funcionando e onde vão os tokens. */
+function ConsumoClaude({ linhas, cambio }: { linhas: NonNullable<Painel["claude"]>; cambio: number }) {
+  if (!linhas.length) return null;
+  const t = linhas.reduce((a, l) => ({ entrada: a.entrada + l.entrada, lido: a.lido + l.lido, gravado: a.gravado + l.gravado, saida: a.saida + l.saida, usd: a.usd + l.usd, chamadas: a.chamadas + l.chamadas, resumos: a.resumos + l.resumos }), { entrada: 0, lido: 0, gravado: 0, saida: 0, usd: 0, chamadas: 0, resumos: 0 });
+  const taxa = (l: { entrada: number; lido: number; gravado: number }) => {
+    const total = l.entrada + l.lido + l.gravado;
+    return total ? Math.round((l.lido / total) * 100) : 0;
+  };
+  const geral = taxa(t);
+  return (
+    <div className="cartao" style={{ marginBottom: 16 }}>
+      <h3><Icone nome="central" /> Consumo do Claude (30 dias)</h3>
+      <p className="ajuda" style={{ marginTop: -4 }}>
+        {t.chamadas} chamadas · {brl(t.usd * cambio)} · aproveitamento do cache <b style={{ color: geral >= 60 ? "var(--ok)" : geral >= 30 ? "var(--alerta)" : "var(--erro)" }}>{geral}%</b>
+        {t.resumos > 0 && ` · ${t.resumos} conversas resumidas automaticamente`}. Quanto maior o aproveitamento do cache, mais barato (o que vem do cache custa 10%).
+      </p>
+      <div style={{ overflowX: "auto" }}>
+        <table className="extrato">
+          <thead>
+            <tr><th>Uso</th><th>Chamadas</th><th>Lido do cache</th><th>Tokens novos</th><th>Resposta</th><th>Custo</th><th>Por chamada</th></tr>
+          </thead>
+          <tbody>
+            {linhas.map((l) => (
+              <tr key={l.uso}>
+                <td>{l.uso}</td>
+                <td>{l.chamadas}</td>
+                <td>{taxa(l)}%</td>
+                <td>{milhares(l.entrada + l.gravado)}</td>
+                <td>{milhares(l.saida)}</td>
+                <td>{brl(l.usd * cambio)}</td>
+                <td>{brl((l.usd * cambio) / Math.max(1, l.chamadas))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 export function usePainel() {
   const store = useStore();
@@ -212,6 +255,7 @@ export function VisaoGeral({ dados, recarregar }: { dados: Painel; recarregar: (
         </div>
       </div>
 
+      <ConsumoClaude linhas={dados.claude ?? []} cambio={dados.config.cambio} />
       <div className="grade-2">
         <ConfigPlataforma config={dados.config} aoSalvar={recarregar} />
         <div className="cartao">

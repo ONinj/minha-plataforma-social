@@ -108,8 +108,9 @@ export default function Configuracoes() {
           <div className="campo">
             <label>Esforço do gerente</label>
             <select value={c.esforcoGerente} onChange={(e) => mudar("esforcoGerente", e.target.value as Config["esforcoGerente"])}>
+              <option value="auto">Automático (recomendado: pensa mais só quando precisa)</option>
               <option value="low">Baixo (mais rápido e barato)</option>
-              <option value="medium">Médio (recomendado)</option>
+              <option value="medium">Médio</option>
               {(
                 [
                   ["high", "Alto (planejamentos mais caprichados)", "Profissional"],

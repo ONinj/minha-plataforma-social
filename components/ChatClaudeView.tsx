@@ -27,6 +27,8 @@ const semData = (t: string) => t.replace(/^\[Agora: [^\]]*\]\n/, "");
 
 function Mensagem({ msg }: { msg: MensagemClaude }) {
   if (msg.role === "system") {
+    // Mensagens só de ajuste interno (ex.: esforço automático) não aparecem.
+    if (Array.isArray(msg.content) && msg.content.length === 0) return null;
     return <div className="ferramenta">📋 Perfil da marca atualizado para o Claude</div>;
   }
   if (msg.role === "user") {
@@ -35,7 +37,7 @@ function Mensagem({ msg }: { msg: MensagemClaude }) {
     }
     const textos = msg.content.filter((b) => b.type === "text");
     const anexos = textos.filter((b) => b.text.startsWith("[midia:")).flatMap((b) => idsDeMidia(b.text));
-    const falas = textos.filter((b) => !b.text.startsWith("[midia:"));
+    const falas = textos.filter((b) => !b.text.startsWith("[midia:") && !b.text.startsWith("[Aprendizados"));
     return (
       <>
         {anexos.length > 0 && (
@@ -88,6 +90,9 @@ function Mensagem({ msg }: { msg: MensagemClaude }) {
             </div>
           );
         }
+        if (b.type === "compaction") {
+          return <div key={i} className="ferramenta">🗜 Conversa resumida automaticamente para economizar (o gerente continua lembrando do que importa)</div>;
+        }
         if (b.type === "tool_use") {
           const entrada = b.input as { titulo?: string };
           return (
@@ -113,6 +118,7 @@ export default function ChatClaudeView({
   aoEnviar,
   permitirAnexos = false,
   anexosIniciais,
+  aoNovaConversa,
 }: {
   mensagens: MensagemClaude[];
   ocupado: boolean;
@@ -123,6 +129,8 @@ export default function ChatClaudeView({
   aoEnviar: (texto: string, anexos: string[]) => void;
   permitirAnexos?: boolean;
   anexosIniciais?: string[];
+  /** Começa uma conversa do zero (mais barato que continuar uma conversa muito longa). */
+  aoNovaConversa?: () => void;
 }) {
   const [texto, setTexto] = useState("");
   const [anexos, setAnexos] = useState<string[]>([]);
@@ -192,6 +200,14 @@ export default function ChatClaudeView({
           ))}
           <button className="botao sec peq" onClick={() => setAnexos([])}>
             Remover anexos
+          </button>
+        </div>
+      )}
+      {aoNovaConversa && mensagens.length > 0 && !ocupado && (
+        <div className="chat-nova">
+          {mensagens.length > 60 && <span className="ajuda">Esta conversa está longa. Para um assunto novo, comece outra: sai mais barato e o gerente fica mais focado.</span>}
+          <button className="botao sec peq" onClick={aoNovaConversa} title="O perfil, o guia da marca e tudo o que foi criado continuam valendo">
+            <Icone nome="mais" tamanho={13} /> Nova conversa
           </button>
         </div>
       )}
