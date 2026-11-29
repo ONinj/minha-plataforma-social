@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { beneficios, estimativa } from "@/lib/planos";
 import type { InfoNuvem } from "@/lib/sincronia";
 import { brl } from "@/lib/util";
@@ -29,6 +29,7 @@ const FUNCOES = [
   { icone: "aprovar", titulo: "Aprovações sem bagunça", texto: "Aprove, peça ajuste (volta direto para o gerente) ou reprove. Nada sai sem o seu ok." },
   { icone: "calendario", titulo: "Calendário e publicação automática", texto: "Veja o mês inteiro e deixe os posts saírem sozinhos no Instagram na data marcada.", publicacao: true },
   { icone: "perfis", titulo: "Vários clientes num lugar só", texto: "Cada perfil com a própria marca, conversas, mídias, aprovações e calendário. Troque com um clique." },
+  { icone: "editar", titulo: "Editor de vídeo estilo CapCut", texto: "Corte, legendas automáticas, transições, filtros, figurinhas, música e vídeo sobre vídeo. O Claude monta a primeira versão." },
   { icone: "biblioteca", titulo: "Biblioteca de referências", texto: "Fotos e vídeos reais organizados em pastas (ou importados do Google Drive) para a IA usar." },
   { icone: "carteira", titulo: "Créditos sem surpresa", texto: "Você vê quanto cada ação custa antes de gerar. Sem créditos, a geração para: nunca tem conta inesperada." },
 ];
@@ -39,6 +40,67 @@ const TELAS = [
   { img: "/vendas/calendario.jpg", titulo: "Calendário", texto: "O mês de cada cliente organizado." },
   { img: "/vendas/perfil-marca.jpg", titulo: "Perfil da marca", texto: "A IA aprende o jeito de cada cliente." },
 ];
+
+const FAIXA = ["Claude", "Nano Banana", "Veo 3.1", "Seedance", "Legendas automáticas", "Editor de vídeo", "Aprovação por link", "Calendário", "Equipe", "Publicação no Instagram"];
+
+const PUBLICOS = [
+  { titulo: "Social medias", texto: "Atenda mais clientes sem perder qualidade: o gerente faz o trabalho pesado e você aprova.", icone: "perfis" },
+  { titulo: "Agências", texto: "Cada cliente com o próprio perfil de marca, calendário e aprovações, e você no controle dos custos.", icone: "central" },
+  { titulo: "Pequenos negócios", texto: "Tenha presença profissional no Instagram sem precisar contratar uma equipe.", icone: "estrela" },
+];
+
+/** Animações da página: revela os blocos ao rolar, parallax dos fundos e barra de progresso. */
+function useAnimacoes(raiz: React.RefObject<HTMLDivElement | null>, deps: unknown[]) {
+  useEffect(() => {
+    const el = raiz.current;
+    if (!el) return;
+    const calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const revelar = el.querySelectorAll<HTMLElement>("[data-revelar]:not(.visivel)");
+    if (calmo || typeof IntersectionObserver === "undefined") {
+      revelar.forEach((x) => x.classList.add("visivel"));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (itens) => itens.forEach((i) => {
+        if (i.isIntersecting) {
+          i.target.classList.add("visivel");
+          io.unobserve(i.target);
+        }
+      }),
+      { threshold: 0.12, rootMargin: "0px 0px -6% 0px" },
+    );
+    revelar.forEach((x) => io.observe(x));
+    const paralaxe = [...el.querySelectorAll<HTMLElement>("[data-paralaxe]")];
+    let pedido = 0;
+    const atualizar = () => {
+      pedido = 0;
+      const y = window.scrollY, vh = window.innerHeight;
+      const total = Math.max(1, document.documentElement.scrollHeight - vh);
+      el.style.setProperty("--progresso", String(Math.min(1, y / total)));
+      el.style.setProperty("--heroi", String(Math.min(1, y / (vh * 0.6))));
+      el.classList.toggle("rolou", y > 20);
+      for (const p of paralaxe) {
+        const r = p.parentElement!.getBoundingClientRect();
+        if (r.bottom < -200 || r.top > vh + 200) continue;
+        const centro = r.top + r.height / 2 - vh / 2;
+        p.style.transform = `translate3d(0, ${(-centro * Number(p.dataset.paralaxe)).toFixed(1)}px, 0)`;
+      }
+    };
+    const rolar = () => {
+      if (!pedido) pedido = requestAnimationFrame(atualizar);
+    };
+    atualizar();
+    window.addEventListener("scroll", rolar, { passive: true });
+    window.addEventListener("resize", rolar);
+    return () => {
+      io.disconnect();
+      window.removeEventListener("scroll", rolar);
+      window.removeEventListener("resize", rolar);
+      cancelAnimationFrame(pedido);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
 
 const PERGUNTAS = [
   { p: "Preciso entender de inteligência artificial?", r: "Não. Você conversa em português com o gerente, como faria com uma pessoa. Ele escreve os comandos para as IAs de imagem e vídeo." },
@@ -55,6 +117,7 @@ export default function PaginaVendas() {
   const [login, setLogin] = useState<null | "entrar" | "criar">(null);
   const [dados, setDados] = useState<Planos | null>(null);
   const [aberta, setAberta] = useState<number | null>(0);
+  const raiz = useRef<HTMLDivElement>(null);
   const [depoimentos, setDepoimentos] = useState<{ id: string; nome: string; cargo: string | null; texto: string; nota: number }[]>([]);
 
   useEffect(() => {
@@ -68,6 +131,8 @@ export default function PaginaVendas() {
       .catch(() => {});
   }, []);
 
+  useAnimacoes(raiz, [dados, depoimentos.length, login]);
+
   if (login) return <Login modoInicial={login} aoVoltar={() => setLogin(null)} />;
 
   // Enquanto a publicação automática não estiver ligada na plataforma, a página diz "em breve".
@@ -80,14 +145,23 @@ export default function PaginaVendas() {
     ? `https://wa.me/${dados.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Quero saber mais sobre a Galhos.")}`
     : null;
 
+  const atraso = (i: number) => ({ "--atraso": `${i * 90}ms` }) as React.CSSProperties;
+
   return (
-    <div className="vendas">
+    <div className="vendas" ref={raiz}>
+      <div className="vendas-progresso" aria-hidden="true" />
       <header className="vendas-topo">
         <div className="vendas-largura linha" style={{ justifyContent: "space-between" }}>
           <div className="linha" style={{ gap: 10 }}>
             <Logo tamanho={32} />
             <b style={{ fontSize: 18 }}>Galhos</b>
           </div>
+          <nav className="vendas-menu" aria-label="Seções">
+            <a href="#como-funciona">Como funciona</a>
+            <a href="#recursos">Recursos</a>
+            {dados && <a href="#planos">Planos</a>}
+            <a href="#perguntas">Dúvidas</a>
+          </nav>
           <div className="linha" style={{ gap: 8 }}>
             <button className="botao sec peq" onClick={() => setLogin("entrar")}>Entrar</button>
             <button className="botao peq" onClick={() => setLogin("criar")}>Testar grátis</button>
@@ -95,34 +169,52 @@ export default function PaginaVendas() {
         </div>
       </header>
 
-      <section className="vendas-largura vendas-heroi">
-        <span className="etiqueta">✨ Para social medias e agências</span>
-        <h1>
-          Seu gerente de marketing com IA,
-          <br />
-          <span className="vendas-gradiente">do planejamento ao post publicado.</span>
-        </h1>
-        <p>
-          A Galhos planeja o mês, cria imagens e vídeos com as melhores IAs, organiza as aprovações e publica no Instagram.
-          Tudo no estilo de cada cliente, num lugar só.
-        </p>
-        <div className="linha" style={{ gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-          <button className="botao" style={{ padding: "14px 26px", fontSize: 16 }} onClick={() => setLogin("criar")}>
-            Começar grátis
-          </button>
-          <a className="botao sec" style={{ padding: "14px 22px", textDecoration: "none" }} href="#planos">
-            Ver planos
-          </a>
+      {/* Herói com fundo em parallax */}
+      <section className="vendas-heroi-bloco">
+        <div className="vendas-heroi-fundo" data-paralaxe="-0.35" aria-hidden="true" />
+        <div className="vendas-largura vendas-heroi">
+          <span className="etiqueta vendas-entrar" style={atraso(0)}>✨ Para social medias e agências</span>
+          <h1 className="vendas-entrar" style={atraso(1)}>
+            Seu gerente de marketing com IA,
+            <br />
+            <span className="vendas-gradiente">do planejamento ao post publicado.</span>
+          </h1>
+          <p className="vendas-entrar" style={atraso(2)}>
+            A Galhos planeja o mês, cria imagens e vídeos com as melhores IAs, edita seus vídeos, organiza as aprovações e
+            publica no Instagram. Tudo no estilo de cada cliente, num lugar só.
+          </p>
+          <div className="linha vendas-entrar" style={{ gap: 10, justifyContent: "center", flexWrap: "wrap", ...atraso(3) }}>
+            <button className="botao vendas-botao-grande" onClick={() => setLogin("criar")}>
+              Começar grátis
+            </button>
+            <a className="botao sec" style={{ padding: "14px 22px", textDecoration: "none" }} href={dados ? "#planos" : "#recursos"}>
+              {dados ? "Ver planos" : "Ver recursos"}
+            </a>
+          </div>
+          <p className="ajuda vendas-entrar" style={{ marginTop: 10, ...atraso(4) }}>Créditos de teste grátis · sem cartão · cancele quando quiser</p>
+          <div className="vendas-print-3d vendas-entrar" style={atraso(5)}>
+            <img className="vendas-print" src="/vendas/central.jpg" alt="Tela da Central do gerente da Galhos" />
+          </div>
         </div>
-        <p className="ajuda" style={{ marginTop: 10 }}>Créditos de teste grátis · sem cartão · cancele quando quiser</p>
-        <img className="vendas-print vendas-print-grande" src="/vendas/central.jpg" alt="Tela da Central do gerente da Galhos" />
       </section>
 
-      <section className="vendas-largura vendas-secao">
-        <h2>Como funciona</h2>
-        <div className="vendas-grade-3">
-          {PASSOS.map((p) => (
-            <div key={p.n} className="cartao">
+      {/* Faixa com as IAs e recursos, passando sem parar */}
+      <div className="vendas-faixa" aria-label="Recursos">
+        <div className="vendas-faixa-trilho">
+          {[...FAIXA, ...FAIXA].map((f, i) => (
+            <span key={i}>
+              <i aria-hidden="true">◆</i> {f}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <section id="como-funciona" className="vendas-largura vendas-secao vendas-com-bambu">
+        <img className="vendas-bambu esq" src="/vendas/bambus-esquerda.png" alt="" data-paralaxe="0.25" aria-hidden="true" />
+        <h2 data-revelar>Como funciona</h2>
+        <div className="vendas-grade-3 vendas-passos">
+          {PASSOS.map((p, i) => (
+            <div key={p.n} className="cartao vendas-cartao" data-revelar style={atraso(i + 1)}>
               <span className="vendas-numero">{p.n}</span>
               <h3 style={{ marginTop: 10 }}>{p.titulo}</h3>
               <p className="ajuda" style={{ margin: 0 }}>{p.texto}</p>
@@ -131,11 +223,11 @@ export default function PaginaVendas() {
         </div>
       </section>
 
-      <section className="vendas-largura vendas-secao">
-        <h2>Tudo o que você precisa para cuidar das redes dos seus clientes</h2>
-        <div className="vendas-grade-4">
-          {funcoes.map((f) => (
-            <div key={f.titulo} className="cartao">
+      <section id="recursos" className="vendas-largura vendas-secao">
+        <h2 data-revelar>Tudo o que você precisa para cuidar das redes dos seus clientes</h2>
+        <div className="vendas-grade-3">
+          {funcoes.map((f, i) => (
+            <div key={f.titulo} className="cartao vendas-cartao" data-revelar style={atraso(i % 3)}>
               <span className="vendas-icone"><Icone nome={f.icone} tamanho={18} /></span>
               <h3 style={{ margin: "10px 0 6px", fontSize: 15 }}>{f.titulo}</h3>
               <p className="ajuda" style={{ margin: 0 }}>{f.texto}</p>
@@ -144,14 +236,17 @@ export default function PaginaVendas() {
         </div>
       </section>
 
-      <section className="vendas-largura vendas-secao">
-        <h2>Veja por dentro</h2>
-        <div className="vendas-grade-2">
-          {TELAS.map((t) => (
-            <figure key={t.img} className="vendas-tela">
-              <img className="vendas-print" src={t.img} alt={`Tela ${t.titulo} da Galhos`} loading="lazy" />
-              <figcaption>
-                <b>{t.titulo}</b> · <span className="ajuda">{t.texto}</span>
+      <section className="vendas-largura vendas-secao vendas-com-bambu">
+        <img className="vendas-bambu dir" src="/vendas/bambus-direita.png" alt="" data-paralaxe="0.3" aria-hidden="true" />
+        <h2 data-revelar>Veja por dentro</h2>
+        <div className="vendas-telas">
+          {TELAS.map((t, i) => (
+            <figure key={t.img} className={`vendas-tela-linha ${i % 2 ? "invertida" : ""}`}>
+              <img className="vendas-print" src={t.img} alt={`Tela ${t.titulo} da Galhos`} loading="lazy" data-revelar={i % 2 ? "direita" : "esquerda"} />
+              <figcaption data-revelar style={atraso(1)}>
+                <span className="vendas-numero">{i + 1}</span>
+                <h3>{t.titulo}</h3>
+                <p className="ajuda">{t.texto}</p>
               </figcaption>
             </figure>
           ))}
@@ -159,48 +254,51 @@ export default function PaginaVendas() {
       </section>
 
       {dados && (
-        <section id="planos" className="vendas-largura vendas-secao">
-          <h2>Planos</h2>
-          <p className="ajuda" style={{ textAlign: "center", marginTop: -8 }}>1 crédito = R$ 0,10 de uso de IA. Sem fidelidade.</p>
-          <div className="planos" style={{ marginTop: 18 }}>
-            {dados.planos.map((p) => (
-              <div key={p.id} className={`plano ${p.id === "profissional" ? "destaque" : ""}`}>
-                <b style={{ fontSize: 16 }}>{p.nome}</b>
-                <div className="preco">
-                  {brl(p.preco)}
-                  <small>/mês</small>
+        <section id="planos" className="vendas-planos-bloco">
+          <div className="vendas-largura vendas-secao" style={{ paddingTop: 0 }}>
+            <h2 data-revelar>Planos</h2>
+            <p className="ajuda" style={{ textAlign: "center", marginTop: -8 }} data-revelar>1 crédito = R$ 0,10 de uso de IA. Sem fidelidade.</p>
+            <div className="planos" style={{ marginTop: 18 }}>
+              {dados.planos.map((p, i) => (
+                <div key={p.id} className={`plano ${p.id === "profissional" ? "destaque" : ""}`} data-revelar="zoom" style={atraso(i)}>
+                  {p.id === "profissional" && <span className="vendas-selo">Mais escolhido</span>}
+                  <b style={{ fontSize: 16 }}>{p.nome}</b>
+                  <div className="preco">
+                    {brl(p.preco)}
+                    <small>/mês</small>
+                  </div>
+                  <span className="etiqueta">{p.creditos_mensais.toLocaleString("pt-BR")} créditos por mês</span>
+                  <span className="ajuda">{estimativa(dados, p.creditos_mensais)}</span>
+                  <ul>
+                    {beneficios(p.recursos).map((b) => (
+                      <li key={b.texto} className={b.tem ? "" : "nao"}>
+                        {b.texto}
+                        {b.tem && emBreve && b.texto.startsWith("Publicação automática") ? " (em breve)" : ""}
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="botao" style={{ marginTop: "auto", width: "100%" }} onClick={() => setLogin("criar")}>
+                    Começar grátis
+                  </button>
                 </div>
-                <span className="etiqueta">{p.creditos_mensais.toLocaleString("pt-BR")} créditos por mês</span>
-                <span className="ajuda">{estimativa(dados, p.creditos_mensais)}</span>
+              ))}
+              <div className="plano" data-revelar="zoom" style={atraso(dados.planos.length)}>
+                <b style={{ fontSize: 16 }}>Empresa</b>
+                <div className="preco" style={{ fontSize: 22 }}>Sob consulta</div>
+                <span className="ajuda">Para agências e empresas com muitos perfis.</span>
                 <ul>
-                  {beneficios(p.recursos).map((b) => (
-                    <li key={b.texto} className={b.tem ? "" : "nao"}>
-                      {b.texto}
-                      {b.tem && emBreve && b.texto.startsWith("Publicação automática") ? " (em breve)" : ""}
-                    </li>
-                  ))}
+                  <li>Dezenas de perfis de clientes</li>
+                  <li>Todas as IAs no máximo</li>
+                  <li>Créditos e valor combinados</li>
+                  <li>Publicação automática sem limite{emBreve ? " (em breve)" : ""}</li>
+                  <li>Atendimento dedicado</li>
                 </ul>
-                <button className="botao" style={{ marginTop: "auto", width: "100%" }} onClick={() => setLogin("criar")}>
-                  Começar grátis
-                </button>
+                {zap && (
+                  <a className="botao sec" style={{ marginTop: "auto", width: "100%", textDecoration: "none" }} href={zap} target="_blank" rel="noreferrer">
+                    Falar no WhatsApp
+                  </a>
+                )}
               </div>
-            ))}
-            <div className="plano">
-              <b style={{ fontSize: 16 }}>Empresa</b>
-              <div className="preco" style={{ fontSize: 22 }}>Sob consulta</div>
-              <span className="ajuda">Para agências e empresas com muitos perfis.</span>
-              <ul>
-                <li>Dezenas de perfis de clientes</li>
-                <li>Todas as IAs no máximo</li>
-                <li>Créditos e valor combinados</li>
-                <li>Publicação automática sem limite{emBreve ? " (em breve)" : ""}</li>
-                <li>Atendimento dedicado</li>
-              </ul>
-              {zap && (
-                <a className="botao sec" style={{ marginTop: "auto", width: "100%", textDecoration: "none" }} href={zap} target="_blank" rel="noreferrer">
-                  Falar no WhatsApp
-                </a>
-              )}
             </div>
           </div>
         </section>
@@ -208,10 +306,10 @@ export default function PaginaVendas() {
 
       {depoimentos.length > 0 && (
         <section className="vendas-largura vendas-secao">
-          <h2>O que dizem</h2>
+          <h2 data-revelar>O que dizem</h2>
           <div className="vendas-grade-3">
-            {depoimentos.map((d) => (
-              <figure key={d.id} className="cartao vendas-depoimento" style={{ margin: 0 }}>
+            {depoimentos.map((d, i) => (
+              <figure key={d.id} className="cartao vendas-depoimento vendas-cartao" style={{ margin: 0, ...atraso(i % 3) }} data-revelar>
                 <span className="vendas-estrelas" aria-label={`${d.nota} de 5 estrelas`}>{"★".repeat(d.nota)}</span>
                 <p>&ldquo;{d.texto}&rdquo;</p>
                 <figcaption className="ajuda" style={{ marginTop: "auto" }}>
@@ -225,42 +323,45 @@ export default function PaginaVendas() {
       )}
 
       <section className="vendas-largura vendas-secao">
-        <h2>Para quem é</h2>
+        <h2 data-revelar>Para quem é</h2>
         <div className="vendas-grade-3">
-          {[
-            ["Social medias", "Atenda mais clientes sem perder qualidade: o gerente faz o trabalho pesado e você aprova."],
-            ["Agências", "Cada cliente com o próprio perfil de marca, calendário e aprovações, e você no controle dos custos."],
-            ["Pequenos negócios", "Tenha presença profissional no Instagram sem precisar contratar uma equipe."],
-          ].map(([t, x]) => (
-            <div key={t} className="cartao">
-              <h3 style={{ marginTop: 0 }}>{t}</h3>
-              <p className="ajuda" style={{ margin: 0 }}>{x}</p>
+          {PUBLICOS.map((x, i) => (
+            <div key={x.titulo} className="cartao vendas-cartao" data-revelar style={atraso(i)}>
+              <span className="vendas-icone"><Icone nome={x.icone} tamanho={18} /></span>
+              <h3 style={{ margin: "10px 0 6px" }}>{x.titulo}</h3>
+              <p className="ajuda" style={{ margin: 0 }}>{x.texto}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="vendas-largura vendas-secao" style={{ maxWidth: 820 }}>
-        <h2>Perguntas frequentes</h2>
+      <section id="perguntas" className="vendas-largura vendas-secao" style={{ maxWidth: 820 }}>
+        <h2 data-revelar>Perguntas frequentes</h2>
         <div className="lista" style={{ gap: 8 }}>
           {perguntas.map((q, i) => (
-            <div key={q.p} className="cartao" style={{ padding: 0 }}>
+            <div key={q.p} className={`cartao vendas-faq ${aberta === i ? "aberta" : ""}`} style={{ padding: 0, ...atraso(Math.min(i, 4)) }} data-revelar>
               <button className="vendas-pergunta" onClick={() => setAberta(aberta === i ? null : i)} aria-expanded={aberta === i}>
                 <b>{q.p}</b>
-                <span>{aberta === i ? "−" : "+"}</span>
+                <span>+</span>
               </button>
-              {aberta === i && <p className="ajuda" style={{ margin: 0, padding: "0 18px 16px" }}>{q.r}</p>}
+              <div className="vendas-resposta">
+                <p className="ajuda">{q.r}</p>
+              </div>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="vendas-largura vendas-secao vendas-final">
-        <h2>Comece hoje, de graça</h2>
-        <p className="ajuda">Crie a conta, monte o perfil da primeira marca e peça o planejamento do mês. Leva 5 minutos.</p>
-        <button className="botao" style={{ padding: "14px 26px", fontSize: 16 }} onClick={() => setLogin("criar")}>
-          Criar minha conta grátis
-        </button>
+      <section className="vendas-final-bloco">
+        <div className="vendas-final-fundo" data-paralaxe="0.18" aria-hidden="true" />
+        <div className="vendas-largura vendas-final">
+          <span className="vendas-final-logo" data-revelar="zoom"><Logo tamanho={64} /></span>
+          <h2 data-revelar>Comece hoje, de graça</h2>
+          <p className="ajuda" data-revelar style={atraso(1)}>Crie a conta, monte o perfil da primeira marca e peça o planejamento do mês. Leva 5 minutos.</p>
+          <button className="botao vendas-botao-grande" data-revelar style={atraso(2)} onClick={() => setLogin("criar")}>
+            Criar minha conta grátis
+          </button>
+        </div>
       </section>
 
       <footer className="vendas-rodape">

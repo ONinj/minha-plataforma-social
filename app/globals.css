@@ -32,6 +32,8 @@ body {
     radial-gradient(1200px 600px at 85% -10%, rgba(139, 92, 246, 0.16), transparent 60%),
     radial-gradient(900px 500px at -10% 110%, rgba(34, 211, 238, 0.1), transparent 60%),
     var(--bg);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--texto);
   font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 14.5px;
@@ -351,7 +353,7 @@ label { display: block; font-size: 12.5px; color: var(--texto-2); margin-bottom:
 .link-botao:hover { color: var(--texto); }
 
 /* ---------------- Página de vendas ---------------- */
-.vendas { position: relative; z-index: 1; min-height: 100dvh; overflow-x: hidden; }
+.vendas { position: relative; z-index: 1; min-height: 100dvh; overflow-x: hidden; overflow-x: clip; }
 .vendas-largura { width: min(1160px, 100%); margin: 0 auto; padding: 0 20px; }
 .vendas-topo { position: sticky; top: 0; z-index: 20; padding: 12px 0; background: rgba(7, 8, 13, 0.7); backdrop-filter: blur(16px); border-bottom: 1px solid var(--borda); }
 .vendas-heroi { text-align: center; padding-top: 64px; padding-bottom: 20px; }
@@ -564,3 +566,112 @@ button.ed-midia { cursor: pointer; }
 .tl-juncao { position: absolute; top: -72px; width: 20px; height: 20px; margin-left: -10px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(12, 12, 18, 0.85); color: #fff; font-size: 12px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; opacity: 0.55; }
 .tl-juncao:hover, .tl-juncao.com { opacity: 1; }
 .tl-juncao.com { background: var(--destaque); border-color: #fff; }
+
+/* ---------------- Página de vendas: fundos e animações ---------------- */
+.vendas { --progresso: 0; --heroi: 0; }
+.vendas-progresso { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 40; background: var(--gradiente); transform-origin: left; transform: scaleX(var(--progresso)); pointer-events: none; }
+.vendas-topo { transition: background .3s, box-shadow .3s; background: rgba(7, 8, 13, 0.35); border-bottom-color: transparent; }
+.vendas.rolou .vendas-topo { background: rgba(7, 8, 13, 0.82); border-bottom-color: var(--borda); box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .9); }
+.vendas-menu { display: flex; gap: 22px; font-size: 14px; }
+.vendas-menu a { color: var(--texto-2); text-decoration: none; transition: color .2s; }
+.vendas-menu a:hover { color: var(--texto); }
+html:has(.vendas) { scroll-behavior: smooth; }
+.vendas section[id] { scroll-margin-top: 70px; }
+
+.vendas-heroi-bloco { position: relative; overflow: hidden; margin-top: -61px; padding-top: 61px; }
+.vendas-heroi-fundo { position: absolute; inset: -10% 0 -25%; background: url(/vendas/fundo-heroi.jpg) center top / cover no-repeat; z-index: -1; will-change: transform; }
+.vendas-heroi-bloco::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 240px; background: linear-gradient(transparent, var(--bg)); z-index: -1; pointer-events: none; }
+.vendas-heroi { position: relative; padding-top: 88px; }
+.vendas-botao-grande { padding: 14px 26px !important; font-size: 16px; box-shadow: 0 10px 40px -10px rgba(139, 92, 246, .8); }
+.vendas-botao-grande:hover { transform: translateY(-2px); }
+
+/* entrada do herói ao abrir a página */
+.vendas-entrar { opacity: 0; animation: vendasEntrar .8s cubic-bezier(.2, .7, .2, 1) forwards; animation-delay: var(--atraso, 0ms); }
+@keyframes vendasEntrar { from { opacity: 0; transform: translateY(22px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.vendas-heroi h1.vendas-entrar, .vendas-heroi > p.vendas-entrar { animation-name: vendasEntrar; }
+
+/* print do herói "deitado" que se endireita ao rolar */
+.vendas-print-3d { perspective: 1400px; margin-top: 44px; }
+.vendas-print-3d .vendas-print { margin: 0; transform-origin: center top; transform: rotateX(calc((1 - var(--heroi)) * 20deg)) scale(calc(0.92 + var(--heroi) * 0.08)); transition: transform .1s linear; box-shadow: 0 40px 120px -30px rgba(139, 92, 246, .7), 0 0 0 1px rgba(255, 255, 255, .06); }
+
+/* faixa que passa sem parar */
+.vendas-faixa { position: relative; overflow: hidden; border-block: 1px solid var(--borda); background: rgba(255, 255, 255, .02); padding: 14px 0; margin-top: 30px; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+.vendas-faixa-trilho { display: flex; gap: 40px; width: max-content; animation: vendasFaixa 38s linear infinite; }
+.vendas-faixa span { white-space: nowrap; color: var(--texto-2); font-weight: 600; font-size: 15px; }
+.vendas-faixa i { color: var(--destaque-2); font-style: normal; font-size: 10px; margin-right: 8px; vertical-align: 2px; }
+.vendas-faixa:hover .vendas-faixa-trilho { animation-play-state: paused; }
+@keyframes vendasFaixa { to { transform: translateX(-50%); } }
+
+/* revelar ao rolar */
+[data-revelar] { opacity: 0; transform: translateY(36px); transition: opacity .8s cubic-bezier(.2, .7, .2, 1), transform .8s cubic-bezier(.2, .7, .2, 1); transition-delay: var(--atraso, 0ms); }
+[data-revelar="esquerda"] { transform: translateX(-60px) rotate(-1.5deg); }
+[data-revelar="direita"] { transform: translateX(60px) rotate(1.5deg); }
+[data-revelar="zoom"] { transform: scale(.9) translateY(20px); }
+[data-revelar].visivel { opacity: 1; transform: none; }
+
+.vendas-cartao { transition: opacity .8s cubic-bezier(.2, .7, .2, 1), transform .8s cubic-bezier(.2, .7, .2, 1), border-color .25s, box-shadow .25s; }
+.vendas-cartao.visivel:hover { transform: translateY(-4px); border-color: rgba(139, 92, 246, .45); box-shadow: 0 20px 50px -25px rgba(139, 92, 246, .7); transition-delay: 0ms; }
+.vendas-cartao .vendas-icone { transition: transform .3s; }
+.vendas-cartao:hover .vendas-icone { transform: scale(1.12) rotate(-6deg); }
+
+/* passos ligados por uma linha que se desenha */
+.vendas-passos { position: relative; }
+.vendas-passos::before { content: ""; position: absolute; top: 37px; left: 8%; right: 8%; height: 2px; background: var(--gradiente); opacity: .5; transform: scaleX(0); transform-origin: left; transition: transform 1.4s .3s cubic-bezier(.2, .7, .2, 1); }
+.vendas-passos:has(.visivel)::before { transform: scaleX(1); }
+.vendas-passos .cartao { position: relative; background: rgba(12, 14, 22, .85); }
+
+/* bambus decorativos nas laterais */
+.vendas-com-bambu { position: relative; }
+.vendas-bambu { position: absolute; top: -80px; width: 210px; opacity: .45; pointer-events: none; z-index: -1; will-change: transform; image-rendering: pixelated; }
+.vendas-bambu.esq { left: -230px; }
+.vendas-bambu.dir { right: -230px; }
+
+/* telas lado a lado, entrando pelas laterais */
+.vendas-telas { display: flex; flex-direction: column; gap: 70px; }
+.vendas-tela-linha { display: grid; grid-template-columns: 1.6fr 1fr; gap: 40px; align-items: center; margin: 0; }
+.vendas-tela-linha.invertida { grid-template-columns: 1fr 1.6fr; }
+.vendas-tela-linha.invertida > img { order: 2; }
+.vendas-tela-linha figcaption h3 { font-size: 24px; margin: 12px 0 6px; letter-spacing: -0.02em; }
+.vendas-tela-linha figcaption p { font-size: 16px; line-height: 1.6; margin: 0; }
+.vendas-tela-linha .vendas-print { transition: opacity .9s cubic-bezier(.2, .7, .2, 1), transform .9s cubic-bezier(.2, .7, .2, 1), box-shadow .3s; }
+.vendas-tela-linha .vendas-print.visivel:hover { transform: scale(1.02); }
+
+/* planos com brilho atrás */
+.vendas-planos-bloco { position: relative; padding-top: 72px; }
+.vendas-planos-bloco::before { content: ""; position: absolute; inset: 0; background: radial-gradient(800px 400px at 50% 30%, rgba(139, 92, 246, .16), transparent 70%); pointer-events: none; z-index: -1; }
+.vendas .plano { position: relative; transition: opacity .8s cubic-bezier(.2, .7, .2, 1), transform .8s cubic-bezier(.2, .7, .2, 1), box-shadow .3s, border-color .3s; }
+.vendas .plano.visivel:hover { transform: translateY(-6px); box-shadow: 0 24px 60px -28px rgba(139, 92, 246, .8); transition-delay: 0ms; }
+.vendas-selo { position: absolute; top: -11px; right: 14px; background: var(--gradiente); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; box-shadow: 0 6px 20px -6px rgba(139, 92, 246, .9); }
+
+/* perguntas que abrem suave */
+.vendas-faq .vendas-pergunta span { transition: transform .3s; }
+.vendas-faq.aberta .vendas-pergunta span { transform: rotate(45deg); }
+.vendas-resposta { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s ease; }
+.vendas-resposta > p { overflow: hidden; margin: 0; padding: 0 18px; }
+.vendas-faq.aberta .vendas-resposta { grid-template-rows: 1fr; }
+.vendas-faq.aberta .vendas-resposta > p { padding-bottom: 16px; }
+
+/* chamada final com bambuzal */
+.vendas-final-bloco { position: relative; overflow: hidden; margin-top: 80px; padding: 110px 0 150px; }
+.vendas-final-fundo { position: absolute; inset: -20% 0 -10%; background: url(/vendas/fundo-final.jpg) center bottom / cover no-repeat; z-index: -1; will-change: transform; }
+.vendas-final-bloco::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 160px; background: linear-gradient(var(--bg), transparent); z-index: 0; pointer-events: none; }
+.vendas-final { position: relative; z-index: 1; padding-bottom: 0; }
+.vendas-final h2 { font-size: clamp(28px, 4.5vw, 46px) !important; }
+.vendas-final-logo { display: inline-block; filter: drop-shadow(0 10px 30px rgba(139, 92, 246, .7)); }
+.vendas-final-logo.visivel { animation: vendasFlutuar 4s ease-in-out 1s infinite; }
+@keyframes vendasFlutuar { 50% { transform: translateY(-8px) rotate(-3deg); } }
+.vendas-rodape { margin-top: 0; }
+
+@media (max-width: 1100px) { .vendas-bambu { display: none; } }
+@media (max-width: 900px) {
+  .vendas-menu { display: none; }
+  .vendas-tela-linha, .vendas-tela-linha.invertida { grid-template-columns: 1fr; gap: 16px; }
+  .vendas-tela-linha.invertida > img { order: 0; }
+  .vendas-passos::before { display: none; }
+  .vendas-telas { gap: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vendas-entrar, [data-revelar] { opacity: 1 !important; transform: none !important; animation: none !important; filter: none !important; }
+  .vendas-faixa-trilho, .vendas-final-logo.visivel { animation: none; }
+  .vendas-print-3d .vendas-print { transform: none; }
+}
