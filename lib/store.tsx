@@ -165,6 +165,7 @@ function visao(raiz: Raiz): Estado {
     ideias: marca.ideias,
     textos: marca.textos,
     gastos: marca.gastos,
+    edicoes: marca.edicoes ?? [],
   };
 }
 
@@ -183,6 +184,7 @@ function aplicarVisao(raiz: Raiz, v: Estado): Raiz {
     ideias: v.ideias,
     textos: v.textos,
     gastos: v.gastos,
+    edicoes: v.edicoes,
   };
   return mudarConta(raiz, conta.id, (c) => ({
     ...c,

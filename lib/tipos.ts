@@ -1,3 +1,4 @@
+import type { Projeto as ProjetoVideo } from "./timeline";
 import type Anthropic from "@anthropic-ai/sdk";
 
 export type MensagemClaude = Anthropic.Beta.BetaMessageParam;
@@ -143,6 +144,8 @@ export type Marca = {
   ideias: Ideia[];
   textos: TextoSalvo[];
   gastos: Gastos;
+  /** Projetos do editor de vídeo (linha do tempo). */
+  edicoes?: ProjetoVideo[];
 };
 
 /** Conta principal (a pessoa / social media), com as próprias chaves e vários perfis. */
@@ -170,6 +173,8 @@ export type Estado = {
   ideias: Ideia[];
   textos: TextoSalvo[];
   gastos: Gastos;
+  /** Projetos do editor de vídeo (linha do tempo). */
+  edicoes?: ProjetoVideo[];
 };
 
 export const REDES = ["Instagram", "TikTok", "Facebook", "YouTube", "Pinterest", "Threads"];
