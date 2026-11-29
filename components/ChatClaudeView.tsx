@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MensagemClaude } from "@/lib/tipos";
 import Markdown from "./Markdown";
 import { formatarTempo, useAgora } from "@/lib/progresso";
+import ControlesIA from "./ControlesIA";
 import Icone from "./Icone";
 import Microfone from "./Microfone";
 import { MidiaPorId } from "./MidiaView";
@@ -211,45 +212,49 @@ export default function ChatClaudeView({
           </button>
         </div>
       )}
-      <div className="entrada">
-        {permitirAnexos && (
-          <button className="botao-icone" onClick={() => setSeletor(true)} title="Anexar fotos ou vídeos (ou cole/arraste aqui)" disabled={ocupado}>
-            <Icone nome="clipe" />
+      <div className="composer">
+        <div className="entrada">
+          {permitirAnexos && (
+            <button className="entrada-icone" onClick={() => setSeletor(true)} title="Anexar fotos ou vídeos (ou cole/arraste aqui)" aria-label="Anexar fotos ou vídeos" disabled={ocupado}>
+              <Icone nome="mais" tamanho={20} />
+            </button>
+          )}
+          <textarea
+            value={texto}
+            placeholder={placeholder}
+            rows={1}
+            onChange={(e) => setTexto(e.target.value)}
+            onPaste={(e) => {
+              if (permitirAnexos && e.clipboardData.files.length) {
+                e.preventDefault();
+                anexarArquivos(e.clipboardData.files);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                enviar();
+              }
+            }}
+          />
+          <button className="entrada-icone entrada-enviar" onClick={() => enviar()} disabled={ocupado || (!texto.trim() && !anexos.length)} aria-label="Enviar" title="Enviar (Enter)">
+            <Icone nome="enviar" tamanho={17} />
           </button>
-        )}
-        <Microfone
-          desativado={ocupado}
-          aoParcial={(fala) => {
-            if (baseFala.current === null) baseFala.current = texto;
-            setTexto(juntar(baseFala.current, fala));
-          }}
-          aoFinal={(fala) => {
-            const final = juntar(baseFala.current ?? texto, fala);
-            baseFala.current = null;
-            setTexto(final);
-            enviar(final);
-          }}
-        />
-        <textarea
-          value={texto}
-          placeholder={placeholder}
-          onChange={(e) => setTexto(e.target.value)}
-          onPaste={(e) => {
-            if (permitirAnexos && e.clipboardData.files.length) {
-              e.preventDefault();
-              anexarArquivos(e.clipboardData.files);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              enviar();
-            }
-          }}
-        />
-        <button className="botao" onClick={() => enviar()} disabled={ocupado || (!texto.trim() && !anexos.length)} aria-label="Enviar">
-          <Icone nome="enviar" tamanho={16} />
-        </button>
+          <Microfone
+            desativado={ocupado}
+            aoParcial={(fala) => {
+              if (baseFala.current === null) baseFala.current = texto;
+              setTexto(juntar(baseFala.current, fala));
+            }}
+            aoFinal={(fala) => {
+              const final = juntar(baseFala.current ?? texto, fala);
+              baseFala.current = null;
+              setTexto(final);
+              enviar(final);
+            }}
+          />
+        </div>
+        <ControlesIA ocupado={ocupado} />
       </div>
       {seletor && (
         <SeletorMidias

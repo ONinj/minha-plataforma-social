@@ -28,7 +28,7 @@ export default function ClaudeDireto() {
       const resposta = await chamarClaude(store, {
         system: SYSTEM,
         messages: store.obter().chatClaude,
-        effort: "medium",
+        effort: store.obter().config.esforcoGerente,
         uso: "Chat Claude",
         conversa: true,
       });
