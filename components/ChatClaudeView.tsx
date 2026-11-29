@@ -18,6 +18,7 @@ const NOMES_FERRAMENTAS: Record<string, string> = {
   listar_midias: "Consultou as mídias",
   buscar_biblioteca: "Procurou na biblioteca",
   ver_biblioteca: "Olhou vídeos da biblioteca",
+  gerenciar_agendamentos: "Mexeu no calendário",
 };
 
 function idsDeMidia(texto: string): string[] {

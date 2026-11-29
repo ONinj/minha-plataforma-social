@@ -18,7 +18,7 @@ import {
 } from "./otimizacao";
 import { mensagemDePerfil, textoDoPerfil } from "./perfil";
 import { textoCusto } from "./custo";
-import { resumoPublicacaoParaGerente } from "./instagram";
+import { agendarNoInstagram, cancelarNoInstagram, resumoPublicacaoParaGerente } from "./instagram";
 import { agoraISO, novoId } from "./util";
 
 type Store = ReturnType<typeof useStore>;
@@ -98,6 +98,9 @@ A plataforma completa cada pedido sozinha: acrescenta a identidade visual do per
 - Respostas curtas e organizadas, sem introduções nem repetir o pedido do usuário. Não repita o planejamento inteiro a cada mensagem; mostre só o que mudou.
 - Use as ferramentas de consulta só quando precisar da informação (não liste mídias ou o calendário "por garantia").
 - Vídeos levam alguns minutos; inclua o id do vídeo nas mídias da aprovação e siga com o resto, sem esperar.
+
+## Calendário
+Para cancelar, remarcar ou reativar itens do calendário, use gerenciar_agendamentos com os ids de listar_agendamentos (a plataforma pede a confirmação do usuário). Faça todos os itens pedidos numa chamada só. Remarcar um item com publicação automática já atualiza a publicação.
 
 ## Planejamento mensal
 Proponha o calendário em tabela (data, formato, tema, objetivo, IA que vai usar, publicação) e envie como item do tipo "planejamento" para aprovação. Só produza as peças depois do OK.
@@ -223,8 +226,23 @@ export const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: "listar_agendamentos",
-    description: "Mostra o que já está aprovado/programado/postado no calendário e o que está esperando aprovação.",
+    description: "Mostra o que está no calendário (com o id de cada item, a data, o status e a publicação automática) e o que está esperando aprovação.",
     input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "gerenciar_agendamentos",
+    description:
+      "Cancela, remarca ou reativa itens do calendário (ids de listar_agendamentos). Cancelar também desliga a publicação automática do item. A plataforma pede confirmação ao usuário antes de mexer. Itens já postados não mudam.",
+    input_schema: {
+      type: "object",
+      properties: {
+        acao: { type: "string", enum: ["cancelar", "remarcar", "reativar"], description: "reativar = um item cancelado volta para 'a programar'" },
+        ids: { type: "array", items: { type: "string" }, description: "Ids dos itens do calendário" },
+        nova_data: { type: "string", description: "remarcar um item: nova data e hora no formato YYYY-MM-DDTHH:mm" },
+        mover_dias: { type: "number", description: "remarcar vários itens: quantos dias para frente (ou para trás, se negativo), mantendo o horário" },
+      },
+      required: ["acao", "ids"],
+    },
   },
   {
     name: "salvar_guia_da_marca",
@@ -422,15 +440,75 @@ async function executar(
         return ok("Guia da marca salvo no perfil. Ele passa a valer em todas as próximas criações.");
       }
 
+      case "gerenciar_agendamentos": {
+        const acao = String(entrada.acao);
+        const ids = [...new Set(((entrada.ids as string[]) ?? []).map(String))];
+        const todos = store.obter().agendamentos;
+        const achados = ids.map((id) => todos.find((a) => a.id === id)).filter((a): a is NonNullable<typeof a> => !!a);
+        const naoAchados = ids.filter((id) => !todos.some((a) => a.id === id));
+        const postados = achados.filter((a) => a.status === "postado" || a.publicacao?.status === "publicada");
+        const alvo = achados.filter((a) => !postados.includes(a) && (acao === "reativar" ? a.status === "cancelado" : a.status !== "cancelado"));
+        if (!alvo.length) return erro(`Nada para ${acao}.${naoAchados.length ? ` Ids não encontrados: ${naoAchados.join(", ")}.` : ""}${postados.length ? ` ${postados.length} já postado(s) não muda(m).` : ""}`);
+        const novaData = (a: (typeof alvo)[number]) => {
+          if (typeof entrada.nova_data === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(entrada.nova_data)) return entrada.nova_data.slice(0, 16);
+          const dias = Number(entrada.mover_dias);
+          if (!Number.isFinite(dias) || !dias) return null;
+          const d = new Date(a.data);
+          d.setDate(d.getDate() + dias);
+          const z = (n: number) => String(n).padStart(2, "0");
+          return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+        };
+        if (acao === "remarcar" && alvo.some((a) => !novaData(a))) return erro("Para remarcar, informe nova_data (um item) ou mover_dias (vários).");
+        if (acao === "remarcar" && typeof entrada.nova_data === "string" && alvo.length > 1 && !entrada.mover_dias) {
+          return erro("nova_data serve para um item só. Para vários, use mover_dias ou remarque um por vez.");
+        }
+        const fmt = (d: string) => new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        const linhas = alvo.slice(0, 12).map((a) => `• ${a.titulo} (${fmt(a.data)}${acao === "remarcar" ? ` → ${fmt(novaData(a)!)}` : ""})`);
+        const verbo = { cancelar: "Cancelar", remarcar: "Remarcar", reativar: "Reativar" }[acao] ?? acao;
+        const comAuto = alvo.filter((a) => a.publicarAuto && a.publicacao && ["agendada", "publicando"].includes(a.publicacao.status)).length;
+        const aceito = await interacoes.confirmar(
+          `O gerente quer ${verbo.toLowerCase()} ${alvo.length} ${alvo.length === 1 ? "item" : "itens"} do calendário:\n\n${linhas.join("\n")}${alvo.length > 12 ? `\n… e mais ${alvo.length - 12}` : ""}${acao === "cancelar" && comAuto ? `\n\n${comAuto} com publicação automática: ela também será cancelada.` : ""}\n\nConfirmar?`,
+        );
+        if (!aceito) return erro(`O usuário não confirmou. Nada foi alterado no calendário. Pergunte como ele prefere seguir.`);
+        const feitos: string[] = [];
+        const falhas: string[] = [];
+        for (const a of alvo) {
+          const autoAtiva = a.publicarAuto && a.publicacao && ["agendada", "publicando"].includes(a.publicacao.status);
+          try {
+            if (acao === "cancelar") {
+              if (autoAtiva) await cancelarNoInstagram(store, a.id);
+              store.atualizar((e) => ({ ...e, agendamentos: e.agendamentos.map((x) => (x.id === a.id ? { ...x, status: "cancelado", atualizadoEm: agoraISO() } : x)) }));
+            } else if (acao === "reativar") {
+              store.atualizar((e) => ({ ...e, agendamentos: e.agendamentos.map((x) => (x.id === a.id ? { ...x, status: "a_programar", atualizadoEm: agoraISO() } : x)) }));
+            } else {
+              const data = novaData(a)!;
+              store.atualizar((e) => ({ ...e, agendamentos: e.agendamentos.map((x) => (x.id === a.id ? { ...x, data, atualizadoEm: agoraISO() } : x)) }));
+              // Publicação automática acompanha a nova data.
+              if (autoAtiva) await agendarNoInstagram(store, { ...a, data });
+            }
+            feitos.push(a.titulo);
+          } catch (e) {
+            falhas.push(`${a.titulo}: ${e instanceof Error ? e.message : e}`);
+          }
+        }
+        const partes = [`${verbo}: ${feitos.length} de ${alvo.length} feito(s).`];
+        if (falhas.length) partes.push(`Falharam: ${falhas.join("; ")}`);
+        if (postados.length) partes.push(`${postados.length} já postado(s) não mudou(aram).`);
+        if (naoAchados.length) partes.push(`Ids não encontrados: ${naoAchados.join(", ")}.`);
+        return falhas.length && !feitos.length ? erro(partes.join(" ")) : ok(partes.join(" "));
+      }
+
       case "listar_agendamentos": {
         const { agendamentos, aprovacoes } = store.obter();
         const resumo = {
           agendamentos: agendamentos.map((a) => ({
+            id: a.id,
             titulo: a.titulo,
             tipo: a.tipo,
             redes: a.redes,
             data: a.data,
             status: a.status,
+            ...(a.publicarAuto && a.publicacao ? { publicacao_automatica: a.publicacao.status } : {}),
           })),
           aguardando_aprovacao: aprovacoes
             .filter((a) => a.status === "pendente" || a.status === "ajuste")
@@ -542,6 +620,8 @@ function descreverEtapa(b: Anthropic.Beta.BetaToolUseBlock): string {
       return "Conferindo a publicação automática do plano...";
     case "salvar_guia_da_marca":
       return "Salvando o guia da marca...";
+    case "gerenciar_agendamentos":
+      return `Mexendo no calendário (${e.acao ?? ""})...`;
     case "buscar_biblioteca":
       return `Procurando na biblioteca${e.consulta ? `: "${e.consulta}"` : ""}...`;
     case "ver_biblioteca":
