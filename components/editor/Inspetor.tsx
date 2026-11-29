@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { duracaoClipe, duracaoFaixa, TAMANHOS, type Clipe, type Faixa, type Formato, type Projeto, type Selecao, type TextoNaTela } from "@/lib/timeline";
+import { duracaoClipe, duracaoFaixa, TAMANHOS, type Camada, type Clipe, type Faixa, type Formato, type Projeto, type Selecao, type TextoNaTela } from "@/lib/timeline";
 import Icone from "../Icone";
 
 type Props = {
@@ -14,6 +14,8 @@ type Props = {
   aoDividir: () => void;
   aoDuplicar: () => void;
   aoApagar: () => void;
+  aoRemoverFundo: (idCamada: string) => void;
+  removendoFundo: boolean;
 };
 
 /** Controle deslizante que só entra no "desfazer" quando a pessoa solta. */
@@ -53,7 +55,7 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
 const VELOCIDADES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const CORES = ["#FFFFFF", "#000000", "#FFD400", "#FF3B5C", "#22C55E", "#3B82F6", "#A78BFA", "#F97316"];
 
-export default function Inspetor({ projeto: p, sel, temLogo, aoMudar, aoMudarVivo, aoFimGesto, aoDividir, aoDuplicar, aoApagar }: Props) {
+export default function Inspetor({ projeto: p, sel, temLogo, aoMudar, aoMudarVivo, aoFimGesto, aoDividir, aoDuplicar, aoApagar, aoRemoverFundo, removendoFundo }: Props) {
   const acoes = (
     <div className="linha" style={{ gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
       <button className="botao sec peq" onClick={aoDividir} title="Dividir na agulha (S)">✂ Dividir</button>
@@ -173,6 +175,100 @@ export default function Inspetor({ projeto: p, sel, temLogo, aoMudar, aoMudarViv
           <div className="linha" style={{ gap: 8 }}>
             <label style={{ flex: 1 }}>De <input type="number" step="0.1" min={0} value={Number(x.inicio.toFixed(1))} onChange={(e) => ja({ inicio: Math.max(0, Math.min(x.fim - 0.2, Number(e.target.value))) })} /></label>
             <label style={{ flex: 1 }}>Até <input type="number" step="0.1" value={Number(x.fim.toFixed(1))} onChange={(e) => ja({ fim: Math.max(x.inicio + 0.2, Number(e.target.value)) })} /></label>
+          </div>
+        </Grupo>
+      </div>
+    );
+  }
+
+  if (sel?.tipo === "camada") {
+    const x = p.camadas.find((y) => y.id === sel.id);
+    if (!x) return null;
+    const vivo = (d: Partial<Camada>) => aoMudarVivo({ ...p, camadas: p.camadas.map((y) => (y.id === x.id ? { ...y, ...d } : y)) });
+    const ja = (d: Partial<Camada>) => aoMudar({ ...p, camadas: p.camadas.map((y) => (y.id === x.id ? { ...y, ...d } : y)) });
+    const midia = x.tipo === "imagem" || x.tipo === "video";
+    const titulo = { figurinha: `${x.conteudo} Figurinha`, forma: "◆ Forma", imagem: "🖼 Foto por cima", video: "🎬 Vídeo por cima" }[x.tipo];
+    const i = p.camadas.findIndex((y) => y.id === x.id);
+    const mover = (para: number) => {
+      const lista = p.camadas.filter((y) => y.id !== x.id);
+      lista.splice(Math.max(0, Math.min(lista.length, para)), 0, x);
+      aoMudar({ ...p, camadas: lista });
+    };
+    return (
+      <div className="inspetor">
+        <h4>{titulo}</h4>
+        {midia && <p className="ajuda" style={{ marginTop: -6 }}>{x.nome}</p>}
+        {acoes}
+        <p className="ajuda" style={{ fontSize: 12, marginTop: 0 }}>Arraste na prévia para mudar de lugar; a rodinha do mouse muda o tamanho.</p>
+        <Grupo titulo="Tamanho e posição">
+          <Deslizar rotulo="Tamanho" valor={x.largura * 100} min={5} max={120} sufixo="%" aoMudar={(v) => vivo({ largura: v / 100 })} aoSoltar={aoFimGesto} />
+          <Deslizar rotulo="Girar" valor={x.rotacao} min={-180} max={180} sufixo="°" aoMudar={(v) => vivo({ rotacao: v })} aoSoltar={aoFimGesto} />
+          <Deslizar rotulo="Transparência" valor={(1 - x.opacidade) * 100} min={0} max={90} sufixo="%" aoMudar={(v) => vivo({ opacidade: 1 - v / 100 })} aoSoltar={aoFimGesto} />
+          <div className="filtros" style={{ flexWrap: "wrap" }}>
+            {([["↖", 0.25, 0.2], ["↑", 0.5, 0.2], ["↗", 0.75, 0.2], ["•", 0.5, 0.5], ["↙", 0.25, 0.8], ["↓", 0.5, 0.8], ["↘", 0.75, 0.8]] as const).map(([r, xx, yy]) => (
+              <button key={r} className="filtro" onClick={() => ja({ x: xx, y: yy })} title="Posição rápida">{r}</button>
+            ))}
+          </div>
+          <div className="linha" style={{ gap: 6, marginTop: 8 }}>
+            <button className="botao sec peq" disabled={i === p.camadas.length - 1} onClick={() => mover(i + 1)}>Trazer para frente</button>
+            <button className="botao sec peq" disabled={i === 0} onClick={() => mover(i - 1)}>Mandar para trás</button>
+          </div>
+        </Grupo>
+        {x.tipo === "forma" && (
+          <Grupo titulo="Cor">
+            <div className="ins-cores">
+              {CORES.map((cor) => <button key={cor} style={{ background: cor }} className={x.cor.toUpperCase() === cor ? "ativa" : ""} onClick={() => ja({ cor })} aria-label={cor} />)}
+              <input type="color" value={x.cor} onChange={(e) => vivo({ cor: e.target.value })} onBlur={aoFimGesto} />
+            </div>
+          </Grupo>
+        )}
+        {midia && (
+          <Grupo titulo="Formato">
+            <div className="filtros" style={{ flexWrap: "wrap" }}>
+              {([["nenhuma", "Retângulo"], ["arredondado", "Arredondado"], ["circulo", "Círculo"]] as const).map(([id, nome]) => (
+                <button key={id} className={`filtro ${x.mascara === id ? "ativo" : ""}`} onClick={() => ja({ mascara: id })}>{nome}</button>
+              ))}
+            </div>
+            <label className="linha" style={{ gap: 6, marginTop: 8 }}>
+              <input type="checkbox" checked={x.borda} onChange={(e) => ja({ borda: e.target.checked })} /> Borda branca com sombra
+            </label>
+          </Grupo>
+        )}
+        {midia && (
+          <Grupo titulo="Tirar o fundo">
+            <button className="botao peq" style={{ width: "100%" }} disabled={removendoFundo} onClick={() => aoRemoverFundo(x.id)}>
+              {removendoFundo ? <><span className="girando" /> Tirando o fundo…</> : `✨ Remover fundo com IA${x.tipo === "video" ? " (até 60 s)" : ""}`}
+            </button>
+            <p className="ajuda" style={{ fontSize: 11.5, margin: "4px 0 10px" }}>
+              Usa créditos. {x.tipo === "video" ? "Melhor com uma pessoa em destaque. Pode levar alguns minutos." : "Funciona com pessoas, produtos e objetos."}
+            </p>
+            <label className="linha" style={{ gap: 6 }}>
+              <input type="checkbox" checked={x.chroma.ativo} onChange={(e) => ja({ chroma: { ...x.chroma, ativo: e.target.checked } })} /> Tirar fundo de uma cor (tela verde)
+            </label>
+            {x.chroma.ativo && (
+              <>
+                <div className="ins-cores">
+                  <span>Cor do fundo</span>
+                  {(["#00FF00", "#00B140", "#0047BB", "#FFFFFF", "#000000"] as const).map((cor) => (
+                    <button key={cor} style={{ background: cor }} className={x.chroma.cor.toUpperCase() === cor ? "ativa" : ""} onClick={() => ja({ chroma: { ...x.chroma, cor } })} aria-label={cor} />
+                  ))}
+                  <input type="color" value={x.chroma.cor} onChange={(e) => vivo({ chroma: { ...x.chroma, cor: e.target.value } })} onBlur={aoFimGesto} />
+                </div>
+                <Deslizar rotulo="Intensidade" valor={x.chroma.tolerancia * 100} min={5} max={90} sufixo="%" aoMudar={(v) => vivo({ chroma: { ...x.chroma, tolerancia: v / 100 } })} aoSoltar={aoFimGesto} />
+              </>
+            )}
+          </Grupo>
+        )}
+        {x.tipo === "video" && (
+          <Grupo titulo="Som">
+            <Deslizar rotulo="Volume" valor={x.volume * 100} min={0} max={200} sufixo="%" aoMudar={(v) => vivo({ volume: v / 100 })} aoSoltar={aoFimGesto} />
+          </Grupo>
+        )}
+        <Grupo titulo="Animação">
+          <div className="filtros" style={{ flexWrap: "wrap" }}>
+            {([["nenhuma", "Nenhuma"], ["aparecer", "Aparecer"], ["zoom", "Zoom"], ["pular", "Pular"], ["girar", "Girar"]] as const).map(([id, nome]) => (
+              <button key={id} className={`filtro ${x.animacao === id ? "ativo" : ""}`} onClick={() => ja({ animacao: id })}>{nome}</button>
+            ))}
           </div>
         </Grupo>
       </div>

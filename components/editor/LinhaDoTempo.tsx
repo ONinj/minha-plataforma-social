@@ -9,6 +9,8 @@ import {
   emLinhas,
   inicios,
   palavrasNaLinha,
+  TRANSICOES,
+  type Camada,
   type Clipe,
   type Faixa,
   type Projeto,
@@ -34,6 +36,8 @@ type Props = {
   aoMudarVivo: (p: Projeto) => void;
   /** Fim do gesto (entra no desfazer). */
   aoFimGesto: () => void;
+  /** Clique no marcador de transição entre dois clipes. */
+  aoTransicao: (idClipe: string) => void;
 };
 
 export function formatarTempo(t: number, decimos = false) {
@@ -66,7 +70,7 @@ function arrastar(e: React.PointerEvent, px: number, mover: (dt: number, dxPx: n
 const limitar = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Linha do tempo estilo CapCut: textos em cima, vídeo principal no meio, legendas e músicas embaixo. */
-export default function LinhaDoTempo({ projeto: p, t, px, sel, miniaturas, agulhaRef, aoSelecionar, aoIrPara, aoMudarVivo, aoFimGesto }: Props) {
+export default function LinhaDoTempo({ projeto: p, t, px, sel, miniaturas, agulhaRef, aoSelecionar, aoIrPara, aoMudarVivo, aoFimGesto, aoTransicao }: Props) {
   const conteudo = useRef<HTMLDivElement>(null);
   const [arrasto, setArrastoEstado] = useState<{ id: string; dx: number; destino: number } | null>(null);
   const arrastoRef = useRef<typeof arrasto>(null);
@@ -184,6 +188,29 @@ export default function LinhaDoTempo({ projeto: p, t, px, sel, miniaturas, agulh
     );
   }
 
+  function moverCamada(e: React.PointerEvent, x: Camada, modo: "mover" | "ini" | "fim") {
+    aoSelecionar({ tipo: "camada", id: x.id });
+    const x0 = { ...x };
+    arrastar(
+      e,
+      px,
+      (dt) => {
+        let n: Camada;
+        const limiteFonte = x0.tipo === "video" && x0.duracaoFonte ? x0.duracaoFonte : Infinity;
+        if (modo === "mover") {
+          const ini2 = Math.max(0, x0.inicio + dt);
+          n = { ...x0, inicio: ini2, fim: ini2 + (x0.fim - x0.inicio) };
+        } else if (modo === "ini") {
+          const d = limitar(dt, x0.tipo === "video" ? Math.max(-x0.inicio, -x0.inicioFonte) : -x0.inicio, x0.fim - x0.inicio - 0.2);
+          n = { ...x0, inicio: x0.inicio + d, inicioFonte: x0.tipo === "video" ? x0.inicioFonte + d : x0.inicioFonte };
+        } else n = { ...x0, fim: limitar(x0.fim + dt, x0.inicio + 0.2, x0.inicio + (limiteFonte - x0.inicioFonte)) };
+        aoMudarVivo({ ...p, camadas: p.camadas.map((o) => (o.id === x.id ? n : o)) });
+      },
+      (moveu) => (moveu ? aoFimGesto() : aoIrPara(Math.min(total, tempoDoPonteiro(e.clientX)))),
+    );
+  }
+
+  const linhasCamadas = emLinhas(p.camadas ?? [], (x) => x.inicio, (x) => x.fim);
   const linhasTexto = emLinhas(p.textos, (x) => x.inicio, (x) => x.fim);
   const linhasAudio = emLinhas(p.faixas, (x) => x.naLinha, (x) => x.naLinha + duracaoFaixa(x));
   const blocos = p.legendas.ativo ? blocosDeLegenda(palavrasNaLinha(p)) : [];
@@ -220,6 +247,27 @@ export default function LinhaDoTempo({ projeto: p, t, px, sel, miniaturas, agulh
             </span>
           ))}
         </div>
+
+        {/* Sobreposições: figurinhas, formas, fotos e vídeos por cima */}
+        {linhasCamadas.map((linha, li) => (
+          <div key={`c${li}`} className="tl-trilha tl-camadas" onPointerDown={(e) => e.target === e.currentTarget && aoSelecionar(null)}>
+            {linha.map((x) => (
+              <div
+                key={x.id}
+                className={`tl-item camada ${ehSel("camada", x.id) ? "sel" : ""}`}
+                style={{ left: ORIGEM + x.inicio * px, width: Math.max(8, (x.fim - x.inicio) * px) }}
+                onPointerDown={(e) => moverCamada(e, x, "mover")}
+                title={x.nome}
+              >
+                <span className="tl-rotulo">
+                  {x.tipo === "figurinha" ? x.conteudo : x.tipo === "forma" ? "◆" : x.tipo === "video" ? "🎬" : "🖼"} {x.tipo === "figurinha" ? "" : x.nome}
+                  {x.chroma.ativo ? " · sem fundo" : ""}
+                </span>
+                {alcas((e) => moverCamada(e, x, "ini"), (e) => moverCamada(e, x, "fim"))}
+              </div>
+            ))}
+          </div>
+        ))}
 
         {/* Textos */}
         {(linhasTexto.length ? linhasTexto : [[]]).map((linha, li) => (
@@ -276,6 +324,30 @@ export default function LinhaDoTempo({ projeto: p, t, px, sel, miniaturas, agulh
             );
           })}
         </div>
+
+        {/* Marcadores de transição entre os clipes */}
+        {p.clipes.length > 1 && !arrasto && (
+          <div className="tl-juncoes">
+            {p.clipes.slice(1).map((c, k) => {
+              // Some quando um dos dois clipes vizinhos está selecionado (para não cobrir as alças de corte).
+              if (sel?.tipo === "clipe" && (sel.id === c.id || sel.id === p.clipes[k].id)) return null;
+              const tr = TRANSICOES.find((x) => x.id === c.transicao?.tipo);
+              const tem = c.transicao && c.transicao.tipo !== "nenhuma";
+              return (
+                <button
+                  key={c.id}
+                  className={`tl-juncao ${tem ? "com" : ""}`}
+                  style={{ left: ORIGEM + ini[k + 1] * px }}
+                  title={tem ? `Transição: ${tr?.nome}` : "Pôr uma transição"}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => aoTransicao(c.id)}
+                >
+                  {tem ? tr?.icone : "+"}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Legendas automáticas */}
         {blocos.length > 0 && (

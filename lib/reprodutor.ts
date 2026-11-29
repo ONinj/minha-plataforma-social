@@ -7,6 +7,7 @@ import {
   duracaoFaixa,
   duracaoTotal,
   escurecimento,
+  transicaoEm,
   palavrasNaLinha,
   TAMANHOS,
   type BlocoLegenda,
@@ -32,6 +33,10 @@ export class Reprodutor {
   private fontes = new Map<string, Fonte>();
   private urls: string[] = [];
   private faixasEl = new Map<string, HTMLAudioElement>();
+  /** Um vídeo por sobreposição (o mesmo arquivo pode aparecer duas vezes). */
+  private camadasEl = new Map<string, HTMLVideoElement>();
+  /** Cópia de cada vídeo parada no fim do clipe anterior (para mostrar as transições). */
+  private auxiliares = new Map<string, HTMLVideoElement>();
   private ctx: AudioContext | null = null;
   private mestre: GainNode | null = null;
   private ganhos = new Map<HTMLMediaElement, GainNode>();
@@ -107,6 +112,20 @@ export class Reprodutor {
       this.faixasEl.set(f.id, el);
       this.ligarSom(el);
     }
+    for (const cm of p.camadas ?? []) {
+      if (cm.tipo !== "video" || this.camadasEl.has(cm.id)) continue;
+      const fonte = this.fontes.get(cm.conteudo);
+      if (!fonte || fonte.tipo !== "video") continue;
+      const el = document.createElement("video");
+      el.src = fonte.el.src;
+      el.preload = "auto";
+      el.playsInline = true;
+      el.muted = false;
+      el.addEventListener("seeked", () => !this.tocando && this.desenhar());
+      el.addEventListener("loadeddata", () => !this.tocando && this.desenhar());
+      this.camadasEl.set(cm.id, el);
+      this.ligarSom(el);
+    }
     const t = Math.min(this.t, duracaoTotal(p));
     if (t !== this.t) this.t = t;
     if (!this.tocando) this.irPara(this.t);
@@ -137,6 +156,7 @@ export class Reprodutor {
     this.mestre.connect(this.ctx.destination);
     for (const f of this.fontes.values()) if (f.tipo !== "imagem") this.ligarSom(f.el);
     for (const el of this.faixasEl.values()) this.ligarSom(el);
+    for (const el of this.camadasEl.values()) this.ligarSom(el);
   }
 
   private volume(el: HTMLMediaElement, v: number) {
@@ -154,12 +174,19 @@ export class Reprodutor {
       this.relogio = performance.now();
       for (const f of this.fontes.values()) if (f.tipo === "video") f.el.pause();
       for (const el of this.faixasEl.values()) el.pause();
+      for (const el of this.camadasEl.values()) el.pause();
       return;
     }
     const n = clipeEm(this.projeto, this.t);
     if (n?.clipe.tipo === "video") {
       const f = this.fontes.get(n.clipe.fonte);
       if (f?.tipo === "video" && Math.abs(f.el.currentTime - n.tFonte) > 0.01) f.el.currentTime = n.tFonte;
+    }
+    for (const cm of this.projeto.camadas ?? []) {
+      const el = this.camadasEl.get(cm.id);
+      if (!el || this.t < cm.inicio || this.t > cm.fim) continue;
+      const alvo = this.alvoCamada(cm);
+      if (Math.abs(el.currentTime - alvo) > 0.01) el.currentTime = alvo;
     }
     this.desenhar();
     this.aoTempo?.(this.t);
@@ -182,6 +209,7 @@ export class Reprodutor {
     cancelAnimationFrame(this.quadroPedido);
     for (const f of this.fontes.values()) if (f.tipo !== "imagem") f.el.pause();
     for (const el of this.faixasEl.values()) el.pause();
+    for (const el of this.camadasEl.values()) el.pause();
     this.irPara(this.t);
     this.aoParar?.();
   }
@@ -230,6 +258,20 @@ export class Reprodutor {
         void el.play().catch(() => {});
       } else if (!el.seeking && Math.abs(el.currentTime - esperado) > 0.3) el.currentTime = esperado;
     }
+    for (const cm of p.camadas ?? []) {
+      const el = this.camadasEl.get(cm.id);
+      if (!el) continue;
+      if (this.t < cm.inicio || this.t >= cm.fim) {
+        if (!el.paused) el.pause();
+        continue;
+      }
+      this.volume(el, cm.volume);
+      const alvo = this.alvoCamada(cm);
+      if (el.paused) {
+        el.currentTime = alvo;
+        void el.play().catch(() => {});
+      } else if (!el.seeking && Math.abs(el.currentTime - alvo) > 0.3) el.currentTime = alvo;
+    }
     this.desenhar();
     this.aoTempo?.(this.t);
     this.quadroPedido = requestAnimationFrame(this.quadro);
@@ -245,13 +287,55 @@ export class Reprodutor {
       if (f?.tipo === "video" && f.el.readyState >= 2) imagem = { img: f.el, w: f.el.videoWidth, h: f.el.videoHeight };
       if (f?.tipo === "imagem" && f.el.complete && f.el.naturalWidth) imagem = { img: f.el, w: f.el.naturalWidth, h: f.el.naturalHeight };
     }
-    this.caixas = desenharQuadro(this.g, this.W, this.H, p, this.t, n, imagem, { blocos: this.blocos, logo: this.logo, selecionado: this.tocando ? null : this.selecionado });
+    const tr = transicaoEm(p, n);
+    let anterior: Imagem = null;
+    if (tr) anterior = this.quadroFinal(tr.anterior);
+    const camadas: Record<string, Imagem> = {};
+    for (const cm of p.camadas ?? []) {
+      if (this.t < cm.inicio || this.t > cm.fim) continue;
+      if (cm.tipo === "video") {
+        const el = this.camadasEl.get(cm.id);
+        if (el && el.readyState >= 2) camadas[cm.id] = { img: el, w: el.videoWidth, h: el.videoHeight };
+      } else if (cm.tipo === "imagem") {
+        const f = this.fontes.get(cm.conteudo);
+        if (f?.tipo === "imagem" && f.el.complete && f.el.naturalWidth) camadas[cm.id] = { img: f.el, w: f.el.naturalWidth, h: f.el.naturalHeight };
+      }
+    }
+    this.caixas = desenharQuadro(this.g, this.W, this.H, p, this.t, n, imagem, {
+      blocos: this.blocos, logo: this.logo, selecionado: this.tocando ? null : this.selecionado, anterior, camadas,
+    });
   }
 
-  /** Texto clicado na prévia (coordenadas de 0 a 1). */
-  textoEm(x: number, y: number) {
+  private alvoCamada(cm: { inicio: number; inicioFonte: number; duracaoFonte: number }) {
+    return Math.min(cm.inicioFonte + (this.t - cm.inicio), Math.max(0, (cm.duracaoFonte || 1e9) - 0.05));
+  }
+
+  /** Último quadro de um clipe (cópia parada do vídeo), para a transição. */
+  private quadroFinal(c: { fonte: string; tipo: string; fim: number }): Imagem {
+    const f = this.fontes.get(c.fonte);
+    if (!f) return null;
+    if (f.tipo === "imagem") return f.el.complete && f.el.naturalWidth ? { img: f.el, w: f.el.naturalWidth, h: f.el.naturalHeight } : null;
+    if (f.tipo !== "video") return null;
+    let aux = this.auxiliares.get(c.fonte);
+    if (!aux) {
+      aux = document.createElement("video");
+      aux.src = f.el.src;
+      aux.muted = true;
+      aux.preload = "auto";
+      aux.playsInline = true;
+      aux.addEventListener("seeked", () => !this.tocando && this.desenhar());
+      this.auxiliares.set(c.fonte, aux);
+    }
+    const alvo = Math.max(0, c.fim - 0.04);
+    if (!aux.seeking && Math.abs(aux.currentTime - alvo) > 0.06) aux.currentTime = alvo;
+    return aux.readyState >= 2 ? { img: aux, w: aux.videoWidth, h: aux.videoHeight } : null;
+  }
+
+  /** Texto ou sobreposição clicada na prévia (coordenadas de 0 a 1). */
+  itemEm(x: number, y: number) {
     const px = x * this.W, py = y * this.H;
-    return [...this.caixas].reverse().find((c) => px >= c.x0 && px <= c.x1 && py >= c.y0 && py <= c.y1)?.id ?? null;
+    const c = [...this.caixas].reverse().find((c) => px >= c.x0 && px <= c.x1 && py >= c.y0 && py <= c.y1);
+    return c ? { tipo: c.tipo, id: c.id } : null;
   }
 
   /** Plano B de exportação: grava a reprodução em tempo real (navegadores sem WebCodecs). */
@@ -297,6 +381,8 @@ export class Reprodutor {
     this.pausar();
     for (const f of this.fontes.values()) if (f.tipo !== "imagem") f.el.removeAttribute("src");
     for (const el of this.faixasEl.values()) el.removeAttribute("src");
+    for (const el of this.camadasEl.values()) el.removeAttribute("src");
+    for (const el of this.auxiliares.values()) el.removeAttribute("src");
     this.urls.forEach((u) => URL.revokeObjectURL(u));
     void this.ctx?.close();
   }

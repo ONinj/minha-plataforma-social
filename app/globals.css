@@ -527,3 +527,40 @@ label { display: block; font-size: 12.5px; color: var(--texto-2); margin-bottom:
   .ed-topo { flex-wrap: wrap; }
   .ed-titulo { order: 5; flex-basis: 100%; max-width: none; min-width: 0; }
 }
+/* Editor: figurinhas, efeitos, sobreposições */
+.ed-abas button { font-size: 9.5px; padding: 7px 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+.ed-abas button span { font-size: 14px; }
+.ed-midia { cursor: default; }
+button.ed-midia { cursor: pointer; }
+.ed-midia .ed-midia-mais { background: none; border: 1px solid var(--borda); border-radius: 8px; width: 28px; height: 28px; display: grid; place-items: center; cursor: pointer; color: var(--destaque-2); font-size: 16px; padding: 0; }
+.ed-midia .ed-midia-mais:hover { border-color: var(--destaque); background: rgba(139, 92, 246, 0.15); }
+.ed-figurinhas { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.ed-figurinhas button { font-size: 24px; height: 44px; border-radius: 10px; border: 1px solid transparent; background: var(--painel-forte); cursor: pointer; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.ed-figurinhas button:hover { border-color: var(--destaque); transform: scale(1.08); }
+.ed-formas { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
+.ed-formas button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; border: 1px solid var(--borda); background: var(--painel-forte); color: #ffd400; cursor: pointer; font: inherit; }
+.ed-formas button span { font-size: 10.5px; color: var(--texto-2); }
+.ed-formas button:hover { border-color: var(--destaque); }
+.ed-filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+.ed-filtros button, .ed-efeitos button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border-radius: 10px; border: 2px solid transparent; background: var(--painel-forte); color: var(--texto); font: inherit; font-size: 11px; cursor: pointer; }
+.ed-filtros button.ativo, .ed-efeitos button.ativo { border-color: var(--destaque); background: rgba(139, 92, 246, 0.18); }
+.ed-amostra { width: 100%; height: 38px; border-radius: 6px; background: linear-gradient(135deg, #f97316 0%, #facc15 30%, #22c55e 55%, #3b82f6 80%, #a855f7 100%); }
+.ed-amostra.filtro-vivo { filter: saturate(150%) contrast(110%); }
+.ed-amostra.filtro-quente { filter: saturate(115%) sepia(25%); }
+.ed-amostra.filtro-frio { filter: hue-rotate(25deg) saturate(90%); }
+.ed-amostra.filtro-pb { filter: grayscale(100%) contrast(115%); }
+.ed-amostra.filtro-sepia { filter: sepia(80%); }
+.ed-amostra.filtro-vintage { filter: sepia(35%) saturate(80%) contrast(90%) brightness(105%); }
+.ed-amostra.filtro-drama { filter: contrast(140%) saturate(85%) brightness(92%); }
+.ed-amostra.filtro-suave { filter: contrast(88%) brightness(108%) saturate(90%); }
+.ed-amostra.filtro-noite { filter: brightness(80%) saturate(70%) hue-rotate(195deg); }
+.ed-amostra.filtro-rosa { filter: hue-rotate(-30deg) saturate(110%); }
+.ed-amostra.filtro-verao { filter: saturate(135%) brightness(106%) hue-rotate(-8deg); }
+.ed-efeitos { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 6px; }
+.ed-efeitos button span { font-size: 18px; line-height: 1.2; }
+.tl-camadas { height: 26px; }
+.tl-item.camada { background: linear-gradient(180deg, #be185d, #9d174d); }
+.tl-juncoes { position: relative; height: 0; z-index: 7; }
+.tl-juncao { position: absolute; top: -72px; width: 20px; height: 20px; margin-left: -10px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(12, 12, 18, 0.85); color: #fff; font-size: 12px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; opacity: 0.55; }
+.tl-juncao:hover, .tl-juncao.com { opacity: 1; }
+.tl-juncao.com { background: var(--destaque); border-color: #fff; }

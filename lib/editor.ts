@@ -202,3 +202,27 @@ export function normalizarPlano(p: Partial<PlanoEdicao>, duracao: number): Plano
 export function duracaoFinal(plano: PlanoEdicao) {
   return plano.cortes.reduce((s, c) => s + (c.fim - c.inicio), 0);
 }
+
+// ---------------- Remover fundo (foto ou vídeo curto) ----------------
+
+/** Tira o fundo com IA. Devolve o arquivo novo (PNG transparente, ou vídeo com fundo verde para o chroma key). */
+export async function removerFundo(store: Store, midia: Midia, blob: Blob): Promise<{ blob: Blob; fundoVerde: boolean }> {
+  const tipo = midia.tipo;
+  let r: { url: string; fundoVerde: boolean };
+  if (MODO_NUVEM) {
+    const caminho = await enviarArquivo(midia.id, blob);
+    r = await api("/api/fal/remover-fundo", { corpo: { tipo, caminho } });
+  } else {
+    const url = await urlNoFal(store, midia, blob);
+    const resp = await fetch("/api/fal/remover-fundo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-fal-key": store.obter().config.chaveFal },
+      body: JSON.stringify({ tipo, url }),
+    });
+    r = await resp.json();
+    if (!resp.ok) throw new Error((r as unknown as { error?: string }).error ?? "Falha ao remover o fundo.");
+  }
+  const arq = await fetch(r.url);
+  if (!arq.ok) throw new Error("Não consegui baixar o arquivo sem fundo.");
+  return { blob: await arq.blob(), fundoVerde: r.fundoVerde };
+}

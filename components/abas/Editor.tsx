@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { planejarEdicao, transcrever } from "@/lib/editor";
+import { planejarEdicao, removerFundo, transcrever } from "@/lib/editor";
 import { Reprodutor } from "@/lib/reprodutor";
 import { useStore } from "@/lib/store";
 import {
@@ -13,7 +13,13 @@ import {
   duracaoTotal,
   editarBloco,
   exportarProjeto,
+  EFEITOS,
+  FIGURINHAS,
+  FILTROS,
+  FORMAS,
+  novaCamada,
   novaFaixa,
+  TRANSICOES,
   novoClipe,
   novoProjeto,
   novoTexto,
@@ -35,7 +41,7 @@ import Inspetor from "../editor/Inspetor";
 import LinhaDoTempo, { formatarTempo, ORIGEM, type Miniaturas } from "../editor/LinhaDoTempo";
 import { BotaoUpload } from "../SeletorMidias";
 
-type Painel = "midia" | "texto" | "audio" | "legendas" | "claude";
+type Painel = "midia" | "texto" | "figurinhas" | "efeitos" | "audio" | "legendas" | "claude";
 
 const SUGESTOES = [
   "Reels de até 30 s com legenda e um gancho forte",
@@ -163,11 +169,14 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
   const [miniaturas, setMiniaturas] = useState<Miniaturas>({});
   const [carregando, setCarregando] = useState(0);
   const [exportando, setExportando] = useState(false);
+  const [removendoFundo, setRemovendoFundo] = useState(false);
   const rep = useMemo(() => (typeof window === "undefined" ? null : new Reprodutor()), []);
   const palco = useRef<HTMLDivElement>(null);
   const agulha = useRef<HTMLDivElement>(null);
   const relogio = useRef<HTMLSpanElement>(null);
   const pedidos = useRef(new Set<string>());
+  const rodinhaFim = useRef<number | undefined>(undefined);
+  const miniaturasPedidas = useRef(new Set<string>());
   const midias = store.estado.midias;
   const logoMidia = midias.find((m) => m.pasta === "Identidade visual" && m.tipo === "imagem");
 
@@ -250,7 +259,7 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
   }, [rep, proj]);
   useEffect(() => {
     if (!rep) return;
-    rep.selecionado = sel?.tipo === "texto" ? sel.id : null;
+    rep.selecionado = sel?.tipo === "texto" || sel?.tipo === "camada" ? sel.id : null;
     if (!rep.tocando) rep.desenhar();
   }, [rep, sel]);
   useEffect(() => {
@@ -261,7 +270,7 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
   // Carrega os arquivos usados no projeto (e faz as miniaturas).
   useEffect(() => {
     if (!rep) return;
-    const fontes = [...proj.clipes.map((c) => ({ id: c.fonte, tipo: c.tipo as "video" | "imagem" })), ...proj.faixas.map((f) => ({ id: f.fonte, tipo: (midias.find((m) => m.id === f.fonte)?.tipo === "video" ? "video" : "audio") as "video" | "audio" }))];
+    const fontes = [...proj.clipes.map((c) => ({ id: c.fonte, tipo: c.tipo as "video" | "imagem" })), ...proj.faixas.map((f) => ({ id: f.fonte, tipo: (midias.find((m) => m.id === f.fonte)?.tipo === "video" ? "video" : "audio") as "video" | "audio" })), ...proj.camadas.filter((c) => c.tipo === "video" || c.tipo === "imagem").map((c) => ({ id: c.conteudo, tipo: c.tipo as "video" | "imagem" }))];
     for (const f of fontes) {
       if (pedidos.current.has(f.id)) continue;
       pedidos.current.add(f.id);
@@ -270,7 +279,8 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
         if (b) {
           rep.adicionarFonte(f.id, b, f.tipo);
           rep.definirProjeto(projRef.current);
-          if (f.tipo !== "audio") {
+          if (f.tipo !== "audio" && !miniaturasPedidas.current.has(f.id)) {
+            miniaturasPedidas.current.add(f.id);
             const m = await gerarMiniaturas(b, f.tipo).catch(() => ({ passo: 1e9, urls: [] }));
             setMiniaturas((x) => ({ ...x, [f.id]: m }));
           }
@@ -278,11 +288,11 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
         setCarregando((n) => n - 1);
       });
     }
-  }, [rep, proj.clipes, proj.faixas, midias, store]);
+  }, [rep, proj.clipes, proj.faixas, proj.camadas, midias, store]);
 
   const total = duracaoTotal(proj);
   // Seleção de um item que não existe mais (apagado, desfeito ou refeito pelo Claude) vira "nada selecionado".
-  const existe = !sel || (sel.tipo === "clipe" ? proj.clipes : sel.tipo === "texto" ? proj.textos : proj.faixas).some((x) => x.id === sel.id);
+  const existe = !sel || (sel.tipo === "clipe" ? proj.clipes : sel.tipo === "texto" ? proj.textos : sel.tipo === "camada" ? proj.camadas : proj.faixas).some((x) => x.id === sel.id);
   useEffect(() => {
     if (!existe) setSel(null);
   }, [existe]);
@@ -392,23 +402,30 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
     setSel({ tipo: "faixa", id: f.id });
   }
 
-  // Texto arrastado na prévia
+  // Texto ou sobreposição arrastada na prévia (a rodinha do mouse muda o tamanho da sobreposição)
   function apertarPrevia(e: React.PointerEvent<HTMLDivElement>) {
     if (!rep || rep.tocando) return;
     const r = rep.canvas.getBoundingClientRect();
     const x0 = (e.clientX - r.left) / r.width, y0 = (e.clientY - r.top) / r.height;
-    const id = rep.textoEm(x0, y0);
-    if (!id) {
+    const item = rep.itemEm(x0, y0);
+    if (!item) {
       const n = clipeEm(projRef.current, rep.t);
       setSel(n ? { tipo: "clipe", id: n.clipe.id } : null);
       return;
     }
-    setSel({ tipo: "texto", id });
-    const tx = projRef.current.textos.find((x) => x.id === id)!;
+    e.preventDefault();
+    setSel(item);
+    const lista = item.tipo === "texto" ? projRef.current.textos : projRef.current.camadas;
+    const orig = lista.find((x) => x.id === item.id)!;
     const m = (ev: PointerEvent) => {
-      const nx = Math.max(0.02, Math.min(0.98, tx.x + (ev.clientX - e.clientX) / r.width));
-      const ny = Math.max(0.02, Math.min(0.98, tx.y + (ev.clientY - e.clientY) / r.height));
-      mudarVivo({ ...projRef.current, textos: projRef.current.textos.map((x) => (x.id === id ? { ...x, x: nx, y: ny } : x)) });
+      const nx = Math.max(0.02, Math.min(0.98, orig.x + (ev.clientX - e.clientX) / r.width));
+      const ny = Math.max(0.02, Math.min(0.98, orig.y + (ev.clientY - e.clientY) / r.height));
+      const p = projRef.current;
+      mudarVivo(
+        item.tipo === "texto"
+          ? { ...p, textos: p.textos.map((x) => (x.id === item.id ? { ...x, x: nx, y: ny } : x)) }
+          : { ...p, camadas: p.camadas.map((x) => (x.id === item.id ? { ...x, x: nx, y: ny } : x)) },
+      );
     };
     const u = () => {
       window.removeEventListener("pointermove", m);
@@ -418,6 +435,65 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
     window.addEventListener("pointermove", m);
     window.addEventListener("pointerup", u);
   }
+  function rodinhaPrevia(e: React.WheelEvent) {
+    if (sel?.tipo !== "camada") return;
+    const p = projRef.current;
+    const fator = e.deltaY < 0 ? 1.06 : 1 / 1.06;
+    mudarVivo({ ...p, camadas: p.camadas.map((x) => (x.id === sel.id ? { ...x, largura: Math.max(0.05, Math.min(1.5, x.largura * fator)) } : x)) });
+    clearTimeout(rodinhaFim.current);
+    rodinhaFim.current = window.setTimeout(fimGesto, 400);
+  }
+
+  async function sobrepor(m: Midia) {
+    const b = await store.lerBlob(m.id);
+    if (!b) return store.avisar("Não encontrei este arquivo neste aparelho.", "erro");
+    const dur = m.tipo === "video" ? m.duracao || (await duracaoDoArquivo(b, "video").catch(() => 3)) : 3;
+    const ini = Math.min(tAtual(), Math.max(0, total - 0.5));
+    const cm = novaCamada(m.tipo === "video" ? "video" : "imagem", m.id, m.titulo, ini, m.tipo === "video" ? dur : 3);
+    mudar({ ...projRef.current, camadas: [...projRef.current.camadas, cm] });
+    setSel({ tipo: "camada", id: cm.id });
+  }
+  function adicionarCamada(tipo: "figurinha" | "forma", conteudo: string, nome: string) {
+    const ini = Math.min(tAtual(), Math.max(0, total - 0.5));
+    const cm = novaCamada(tipo, conteudo, nome, ini);
+    mudar({ ...projRef.current, camadas: [...projRef.current.camadas, cm] });
+    setSel({ tipo: "camada", id: cm.id });
+  }
+  async function tirarFundo(idCamada: string) {
+    const cm = projRef.current.camadas.find((x) => x.id === idCamada);
+    const midia = cm && midias.find((m) => m.id === cm.conteudo);
+    if (!cm || !midia) return store.avisar("Não encontrei o arquivo desta sobreposição.", "erro");
+    const blob = await store.lerBlob(midia.id);
+    if (!blob) return store.avisar("Não encontrei o arquivo neste aparelho.", "erro");
+    setRemovendoFundo(true);
+    try {
+      const r = await removerFundo(store, midia, blob);
+      const id = midia.tipo === "video" ? novoId("vid") : `${novoId("img")}.png`;
+      const nova: Midia = {
+        id, tipo: midia.tipo, titulo: `${midia.titulo} (sem fundo)`, origem: "upload", status: "pronto",
+        mime: r.blob.type || (midia.tipo === "video" ? "video/mp4" : "image/png"), criadoEm: agoraISO(), duracao: midia.duracao,
+      };
+      await store.salvarBlob(id, r.blob);
+      store.atualizar((e) => ({ ...e, midias: [nova, ...e.midias] }));
+      const p = projRef.current;
+      mudar({
+        ...p,
+        camadas: p.camadas.map((x) =>
+          x.id === idCamada
+            ? { ...x, conteudo: id, nome: nova.titulo, chroma: r.fundoVerde ? { ativo: true, cor: "#00FF00", tolerancia: 0.3 } : { ...x.chroma, ativo: false } }
+            : x,
+        ),
+      });
+      store.avisar("Fundo removido! O arquivo sem fundo também ficou salvo em Mídias.", "ok");
+    } catch (e) {
+      store.avisar(`Não consegui tirar o fundo: ${e instanceof Error ? e.message : e}`, "erro");
+    } finally {
+      setRemovendoFundo(false);
+    }
+  }
+
+  /** Clipe para os painéis de efeitos: o selecionado ou o que está sob a agulha. */
+  const clipeAlvo = sel?.tipo === "clipe" ? proj.clipes.find((c) => c.id === sel.id) ?? null : clipeEm(proj, t)?.clipe ?? null;
 
   const videosEFotos = midias.filter((m) => (m.tipo === "video" || m.tipo === "imagem") && m.status === "pronto");
 
@@ -450,7 +526,7 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
         {/* Painel da esquerda */}
         <div className="ed-painel">
           <div className="ed-abas">
-            {([["midia", "🎬", "Mídia"], ["texto", "T", "Texto"], ["audio", "♪", "Áudio"], ["legendas", "CC", "Legendas"], ["claude", "✨", "Claude"]] as const).map(([id, ic, nome]) => (
+            {([["midia", "🎬", "Mídia"], ["texto", "T", "Texto"], ["figurinhas", "😀", "Figuras"], ["efeitos", "🪄", "Efeitos"], ["audio", "♪", "Áudio"], ["legendas", "CC", "Legenda"], ["claude", "✨", "Claude"]] as const).map(([id, ic, nome]) => (
               <button key={id} className={painel === id ? "ativa" : ""} onClick={() => setPainel(id)}>
                 <span>{ic}</span>
                 {nome}
@@ -461,18 +537,19 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
             {painel === "midia" && (
               <>
                 <div className="linha" style={{ justifyContent: "space-between", marginBottom: 8 }}>
-                  <span className="ajuda" style={{ fontSize: 12.5 }}>Clique para pôr no fim do vídeo</span>
+                  <span className="ajuda" style={{ fontSize: 12 }}>+ no fim do vídeo · ⧉ por cima</span>
                   <BotaoUpload rotulo="Enviar" aceitar="video/*,image/*" aoEnviar={(novas) => novas.forEach((m) => void adicionarMidia(m))} />
                 </div>
                 {!videosEFotos.length && <p className="vazio">Envie vídeos e fotos para começar.</p>}
                 <div className="ed-midias">
                   {videosEFotos.map((m) => (
-                    <button key={m.id} className="ed-midia" onClick={() => void adicionarMidia(m)} title={m.titulo}>
+                    <div key={m.id} className="ed-midia" title={m.titulo}>
                       <span className="ed-midia-ic">{m.tipo === "video" ? "🎬" : "🖼"}</span>
                       <span className="ed-midia-nome">{m.titulo}</span>
                       <span className="ajuda" style={{ fontSize: 11 }}>{m.tipo === "video" && m.duracao ? formatarTempo(m.duracao) : m.tipo === "imagem" ? "foto" : ""}</span>
-                      <span className="ed-midia-mais">+</span>
-                    </button>
+                      <button className="ed-midia-mais" onClick={() => void adicionarMidia(m)} title="Pôr no fim do vídeo principal" aria-label={`Adicionar ${m.titulo}`}>+</button>
+                      <button className="ed-midia-mais" onClick={() => void sobrepor(m)} title="Pôr por cima do vídeo (sobreposição)" aria-label={`Sobrepor ${m.titulo}`}>⧉</button>
+                    </div>
                   ))}
                 </div>
               </>
@@ -499,6 +576,32 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
                   ))}
                 </div>
               </>
+            )}
+            {painel === "figurinhas" && (
+              <>
+                <p className="ajuda" style={{ marginTop: 0, fontSize: 12.5 }}>Entra na agulha. Arraste na prévia; a rodinha do mouse muda o tamanho.</p>
+                <div className="ins-titulo">Figurinhas</div>
+                <div className="ed-figurinhas">
+                  {FIGURINHAS.map((f) => (
+                    <button key={f} onClick={() => adicionarCamada("figurinha", f, f)} aria-label={`Figurinha ${f}`}>{f}</button>
+                  ))}
+                </div>
+                <div className="ins-titulo" style={{ marginTop: 14 }}>Formas</div>
+                <div className="ed-formas">
+                  {FORMAS.map((f) => (
+                    <button key={f.id} onClick={() => adicionarCamada("forma", f.id, f.nome)}>
+                      <IconeForma id={f.id} />
+                      <span>{f.nome}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="ajuda" style={{ fontSize: 12, marginTop: 12 }}>
+                  Para pôr uma foto ou outro vídeo por cima (picture-in-picture), use o botão ⧉ no painel Mídia.
+                </p>
+              </>
+            )}
+            {painel === "efeitos" && (
+              <PainelEfeitos clipe={clipeAlvo} proj={proj} mudar={mudar} primeiro={clipeAlvo ? proj.clipes[0]?.id === clipeAlvo.id : false} />
             )}
             {painel === "audio" && (
               <>
@@ -537,7 +640,7 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
 
         {/* Prévia */}
         <div className="ed-previa">
-          <div className="ed-palco" ref={palco} onPointerDown={apertarPrevia}>
+          <div className="ed-palco" ref={palco} onPointerDown={apertarPrevia} onWheel={rodinhaPrevia}>
             {!proj.clipes.length && (
               <div className="ed-palco-vazio">
                 <Icone nome="video" tamanho={28} />
@@ -567,6 +670,8 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
             aoDividir={acaoDividir}
             aoDuplicar={acaoDuplicar}
             aoApagar={acaoApagar}
+            aoRemoverFundo={(id) => void tirarFundo(id)}
+            removendoFundo={removendoFundo}
           />
         </div>
       </div>
@@ -593,6 +698,10 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
         aoIrPara={irPara}
         aoMudarVivo={mudarVivo}
         aoFimGesto={fimGesto}
+        aoTransicao={(id) => {
+          setSel({ tipo: "clipe", id });
+          setPainel("efeitos");
+        }}
       />
 
       {exportando && rep && (
@@ -606,6 +715,85 @@ function EditorAberto({ inicial, abrirClaude, fechar, ir }: { inicial: Projeto; 
         />
       )}
     </div>
+  );
+}
+
+// ---------------- Efeitos ----------------
+
+function IconeForma({ id }: { id: string }) {
+  const caminhos: Record<string, React.ReactNode> = {
+    seta: <path d="M3 10h11V6l7 6-7 6v-4H3z" fill="currentColor" />,
+    circulo: <ellipse cx="12" cy="12" rx="9" ry="6.5" fill="none" stroke="currentColor" strokeWidth="2.2" />,
+    caixa: <rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="2.2" />,
+    sublinhado: <path d="M3 15q9-6 18 0" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />,
+    balao: <path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="currentColor" />,
+    estrela: <path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.8-6.2 3.8 1.6-7L2 9.2l7.1-.6z" fill="currentColor" />,
+    check: <path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />,
+    xis: <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />,
+    etiqueta: <rect x="2" y="8" width="20" height="8" rx="4" fill="currentColor" />,
+    coracao: <path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z" fill="currentColor" />,
+  };
+  return <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">{caminhos[id]}</svg>;
+}
+
+function PainelEfeitos({ clipe, proj, mudar, primeiro }: { clipe: Projeto["clipes"][number] | null; proj: Projeto; mudar: (p: Projeto) => void; primeiro: boolean }) {
+  if (!clipe) return <p className="ajuda">Coloque um vídeo ou foto na linha do tempo e clique nele para aplicar filtros, efeitos e transições.</p>;
+  const ja = (d: Partial<typeof clipe>) => mudar({ ...proj, clipes: proj.clipes.map((x) => (x.id === clipe.id ? { ...x, ...d } : x)) });
+  const todos = (d: Partial<typeof clipe>) => mudar({ ...proj, clipes: proj.clipes.map((x) => ({ ...x, ...d })) });
+  return (
+    <>
+      <p className="ajuda" style={{ marginTop: 0, fontSize: 12.5 }}>Aplicando em: <b>{clipe.nome}</b> ({proj.clipes.findIndex((c) => c.id === clipe.id) + 1}º clipe)</p>
+      <div className="ins-titulo">Filtros</div>
+      <div className="ed-filtros">
+        {FILTROS.map((f) => (
+          <button key={f.id} className={clipe.filtro === f.id ? "ativo" : ""} onClick={() => ja({ filtro: f.id })}>
+            <span className={`ed-amostra filtro-${f.id}`} />
+            {f.nome}
+          </button>
+        ))}
+      </div>
+      {clipe.filtro !== "nenhum" && proj.clipes.length > 1 && (
+        <button className="botao sec peq" style={{ marginTop: 6 }} onClick={() => todos({ filtro: clipe.filtro })}>Usar este filtro em todos os clipes</button>
+      )}
+      <div className="ins-titulo" style={{ marginTop: 14 }}>Efeitos (pode juntar vários)</div>
+      <div className="ed-efeitos">
+        {EFEITOS.map((ef) => {
+          const tem = clipe.efeitos.includes(ef.id);
+          return (
+            <button key={ef.id} className={tem ? "ativo" : ""} onClick={() => ja({ efeitos: tem ? clipe.efeitos.filter((x) => x !== ef.id) : [...clipe.efeitos, ef.id] })}>
+              <span>{ef.icone}</span>
+              {ef.nome}
+            </button>
+          );
+        })}
+      </div>
+      <div className="ins-titulo" style={{ marginTop: 14 }}>Transição de entrada</div>
+      {primeiro ? (
+        <p className="ajuda" style={{ fontSize: 12 }}>O primeiro clipe não tem transição de entrada. Use &quot;Surgir do preto&quot; nas propriedades.</p>
+      ) : (
+        <>
+          <div className="ed-efeitos">
+            {TRANSICOES.map((tr) => (
+              <button key={tr.id} className={clipe.transicao.tipo === tr.id ? "ativo" : ""} onClick={() => ja({ transicao: { ...clipe.transicao, tipo: tr.id } })}>
+                <span>{tr.icone}</span>
+                {tr.nome}
+              </button>
+            ))}
+          </div>
+          {clipe.transicao.tipo !== "nenhuma" && (
+            <>
+              <label className="ins-deslizar">
+                <span>Duração <b>{clipe.transicao.duracao.toFixed(1)} s</b></span>
+                <input type="range" min={0.2} max={1.5} step={0.1} value={clipe.transicao.duracao} onChange={(e) => ja({ transicao: { ...clipe.transicao, duracao: Number(e.target.value) } })} />
+              </label>
+              {proj.clipes.length > 2 && (
+                <button className="botao sec peq" onClick={() => todos({ transicao: clipe.transicao })}>Usar esta transição entre todos os clipes</button>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
