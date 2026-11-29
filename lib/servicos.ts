@@ -78,6 +78,44 @@ function custoClaude(r: Anthropic.Beta.BetaMessage): number {
   return custoEmDolar(consumoDaResposta(r.usage), (PRECOS_CLAUDE[r.model] ?? PRECOS_CLAUDE["claude-opus-5-5"]) as [number, number]);
 }
 
+// ---------------- Imagens para o Claude ----------------
+
+let arquivosIndisponiveisAte = 0;
+
+/**
+ * Bloco de imagem para mandar ao Claude. A imagem vai uma vez para os arquivos da Anthropic e a conversa
+ * guarda só o id: o histórico fica leve (salvar e enviar rápido, sem estourar limites) e o cache continua valendo.
+ * Se não der (banco sem a atualização 011, falha de rede), manda a imagem inteira, como antes.
+ */
+export async function imagemParaClaude(
+  store: Store,
+  midiaId: string,
+  blob: Blob,
+  ladoMax: number,
+  qualidade: number,
+  /** Para quadros de um vídeo: qual quadro (o id fica guardado na própria mídia). */
+  parte?: string,
+): Promise<Anthropic.Beta.BetaImageBlockParam> {
+  const chave = parte ? `${ladoMax}:${parte}` : String(ladoMax);
+  const guardado = store.obter().midias.find((m) => m.id === midiaId)?.arquivosClaude?.[chave];
+  if (guardado) return { type: "image", source: { type: "file", file_id: guardado } };
+  const pequena = await reduzirImagem(blob, ladoMax, qualidade);
+  const base64 = await blobParaBase64(pequena);
+  if (Date.now() > arquivosIndisponiveisAte) {
+    try {
+      const { file_id } = await postJSON<{ file_id: string }>("/api/claude/arquivo", { base64, tipo: "image/jpeg" }, hAnthropic(store.obter().config));
+      store.atualizar((e) => ({
+        ...e,
+        midias: e.midias.map((m) => (m.id === midiaId ? { ...m, arquivosClaude: { ...(m.arquivosClaude ?? {}), [chave]: file_id } } : m)),
+      }));
+      return { type: "image", source: { type: "file", file_id } };
+    } catch {
+      arquivosIndisponiveisAte = Date.now() + 5 * 60_000; // tenta de novo daqui a 5 minutos
+    }
+  }
+  return { type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64 } };
+}
+
 // ---------------- Imagens (Nano Banana pelo fal.ai) ----------------
 
 type ParteAPI = { text?: string; inlineData?: { mimeType: string; data: string } };

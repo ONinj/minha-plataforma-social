@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, enviarArquivo } from "@/lib/nuvem";
+import { useIntervalo } from "@/lib/intervalo";
 import { useStore } from "@/lib/store";
 import Icone from "./Icone";
 
@@ -73,12 +74,7 @@ export default function BotaoSuporte() {
   const [enviando, setEnviando] = useState(false);
 
   // Contador de respostas novas da equipe (a cada minuto, ou a cada 10 s com o chat aberto).
-  useEffect(() => {
-    const ver = () => api<{ nao_lidas: number }>("/api/suporte?resumo=1").then((r) => setNaoLidas(r.nao_lidas)).catch(() => {});
-    ver();
-    const t = setInterval(ver, aberto ? 10000 : 60000);
-    return () => clearInterval(t);
-  }, [aberto]);
+  useIntervalo(() => api<{ nao_lidas: number }>("/api/suporte?resumo=1").then((r) => setNaoLidas(r.nao_lidas)), aberto ? 15000 : 120000);
 
   const carregarLista = useCallback(() => {
     api<{ conversas: Conversa[] }>("/api/suporte").then((r) => setConversas(r.conversas)).catch(() => setConversas([]));
@@ -92,15 +88,11 @@ export default function BotaoSuporte() {
       .catch(() => {});
   }, []);
 
+  const conversaAberta = aberto && !!atual && atual !== "nova";
+  useIntervalo(() => atual && atual !== "nova" && carregarConversa(atual), 10000, { ativo: conversaAberta });
   useEffect(() => {
-    if (!aberto) return;
-    if (atual && atual !== "nova") {
-      carregarConversa(atual);
-      const t = setInterval(() => carregarConversa(atual), 10000);
-      return () => clearInterval(t);
-    }
-    if (!atual) carregarLista();
-  }, [aberto, atual, carregarConversa, carregarLista]);
+    if (aberto && !atual) carregarLista();
+  }, [aberto, atual, carregarLista]);
 
   // Se não tem conversa nenhuma, abre direto o formulário de nova.
   useEffect(() => {

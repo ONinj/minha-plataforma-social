@@ -37,3 +37,28 @@ Ele usa a coluna `meta` da migração 007 e não guarda nada do conteúdo das co
 - Regras do esforço automático, kit visual e aprendizados: `lib/otimizacao.ts`
 - A partir de quantos tokens resumir e o texto do resumo: `app/api/claude/route.ts` (`LIMITE_PARA_RESUMIR`, `INSTRUCOES_DO_RESUMO`)
 - Instruções do gerente: `lib/gerente.ts` (`SYSTEM_GERENTE`)
+
+## Preparado para escala (centenas de clientes)
+
+### 1. Imagens fora do histórico do chat
+- **Como era:** as fotos anexadas, as imagens geradas e os quadros da biblioteca ficavam *dentro* da conversa, em texto. Isso deixava o banco pesado e podia estourar o limite de envio da Vercel (~4,5 MB) em conversas longas.
+- **Como ficou:** cada imagem vai **uma vez** para os arquivos da Anthropic, e a conversa guarda só um código (`file_...`). Se a mesma imagem for usada de novo, o código é reaproveitado.
+- **Segurança:** a tabela `claude_arquivos` registra de qual conta é cada código. O servidor recusa (403) qualquer conversa que use imagem de outra conta.
+- **Antes de rodar a atualização 011:** o site continua funcionando do jeito antigo, com a imagem inteira. Nada quebra.
+
+**➡️ Rode no Supabase (SQL Editor): `supabase/migrations/011_arquivos_claude.sql`**
+
+### 2. Menos consultas automáticas
+Todas as consultas que se repetem sozinhas (avisos de suporte, respostas do cliente pelo link, publicações, vídeos em produção, caixa de suporte da equipe) usam `lib/intervalo.ts`:
+- **com a aba escondida:** param e voltam a consultar na hora em que a pessoa volta. Os vídeos em produção continuam sendo conferidos a cada 20 s, para o título da aba avisar;
+- **pessoa parada há mais de 5 minutos:** as consultas ficam 4 vezes mais espaçadas;
+- **intervalos maiores:**
+
+| Consulta | Antes | Agora |
+|---|---|---|
+| Aviso de suporte | 1 min | 2 min |
+| Respostas do cliente pelo link | 1 min | 1,5 min |
+| Contador da equipe | 30 s | 1 min |
+| Lista de suporte da equipe | 15 s | 20 s |
+
+- nunca rodam duas vezes ao mesmo tempo.

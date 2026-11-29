@@ -6,6 +6,7 @@ import { StoreProvider, totalContaMes, totalMes, useStore } from "@/lib/store";
 import { formatarCreditos } from "@/lib/custo";
 import { atualizarConexoes, sincronizarPublicacoes } from "@/lib/instagram";
 import { sincronizarDecisoes } from "@/lib/aprovacaoCliente";
+import { useIntervalo } from "@/lib/intervalo";
 import { MODO_NUVEM, api, eventosNuvem, pediuNovaSenha } from "@/lib/nuvem";
 import { brl } from "@/lib/util";
 import Admin from "./abas/Admin";
@@ -110,18 +111,8 @@ function Plataforma() {
   const storeRef = useRef(store);
   storeRef.current = store;
   const gerando = conta.marcas.some((m) => m.midias.some((x) => x.status === "gerando"));
-  useEffect(() => {
-    if (!gerando) return;
-    let rodando = false;
-    const tick = async () => {
-      if (rodando) return;
-      rodando = true;
-      await verificarVideos(storeRef.current).finally(() => (rodando = false));
-    };
-    tick();
-    const t = setInterval(tick, 5000);
-    return () => clearInterval(t);
-  }, [gerando, conta.id]);
+  // Vídeos em produção: confere a cada 5 s (com a aba escondida, a cada 20 s, para o título da aba avisar).
+  useIntervalo(() => verificarVideos(storeRef.current), 5000, { ativo: gerando, escondido: 20000 });
 
   // Avisa antes de fechar/recarregar a página enquanto o gerente está trabalhando.
   useEffect(() => {
@@ -162,23 +153,11 @@ function Plataforma() {
   const temPublicacaoPendente = estado.agendamentos.some(
     (a) => a.publicarAuto && a.publicacao && ["agendada", "publicando"].includes(a.publicacao.status),
   );
-  useEffect(() => {
-    if (!store.nuvem || !temPublicacaoPendente) return;
-    const tick = () => sincronizarPublicacoes(storeRef.current).catch(() => {});
-    tick();
-    const t = setInterval(tick, 30000);
-    return () => clearInterval(t);
-  }, [temPublicacaoPendente, marca.id, !!store.nuvem]);
+  useIntervalo(() => sincronizarPublicacoes(storeRef.current), 30000, { ativo: !!store.nuvem && temPublicacaoPendente });
 
   // Respostas dos clientes pelo link de aprovação (a cada minuto, só para perfis com peças aguardando).
   const temAguardando = estado.aprovacoes.some((a) => a.status === "pendente" || a.status === "ajuste");
-  useEffect(() => {
-    if (!store.nuvem || !temAguardando) return;
-    const tick = () => sincronizarDecisoes(storeRef.current).catch(() => {});
-    tick();
-    const t = setInterval(tick, 60000);
-    return () => clearInterval(t);
-  }, [temAguardando, marca.id, !!store.nuvem]);
+  useIntervalo(() => sincronizarDecisoes(storeRef.current), 90000, { ativo: !!store.nuvem && temAguardando });
 
   // Mostra no título da aba do navegador quantos vídeos estão sendo feitos.
   const qtdGerando = conta.marcas.reduce((n, m) => n + m.midias.filter((x) => x.status === "gerando").length, 0);
@@ -680,12 +659,6 @@ function MenuUsuario({ ir }: { ir: (a: IdAba) => void }) {
 /** Quantas conversas de suporte têm mensagens novas (só para a equipe). */
 function useSuporteNovas(admin: boolean) {
   const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!admin) return;
-    const ver = () => api<{ nao_lidas: number }>("/api/admin/suporte?resumo=1").then((r) => setN(r.nao_lidas)).catch(() => {});
-    ver();
-    const t = setInterval(ver, 30000);
-    return () => clearInterval(t);
-  }, [admin]);
+  useIntervalo(() => api<{ nao_lidas: number }>("/api/admin/suporte?resumo=1").then((r) => setN(r.nao_lidas)), 60000, { ativo: admin });
   return n;
 }

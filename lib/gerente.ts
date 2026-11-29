@@ -2,7 +2,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { useStore } from "./store";
-import { chamarClaude, custoEstimadoVideo, gerarImagem, iniciarVideo } from "./servicos";
+import { chamarClaude, custoEstimadoVideo, gerarImagem, imagemParaClaude, iniciarVideo } from "./servicos";
 import type { Aprovacao, MensagemClaude, Midia, TipoConteudo } from "./tipos";
 import {
   aprendizados,
@@ -19,7 +19,7 @@ import {
 import { mensagemDePerfil, textoDoPerfil } from "./perfil";
 import { textoCusto } from "./custo";
 import { resumoPublicacaoParaGerente } from "./instagram";
-import { agoraISO, blobParaBase64, novoId, reduzirImagem } from "./util";
+import { agoraISO, novoId } from "./util";
 
 type Store = ReturnType<typeof useStore>;
 
@@ -298,11 +298,7 @@ async function executar(
         for (const m of midias) {
           const blob = await store.lerBlob(m.id);
           if (!blob) continue;
-          const pequena = await reduzirImagem(blob, 640, 0.75);
-          conteudo.push({
-            type: "image",
-            source: { type: "base64", media_type: "image/jpeg", data: await blobParaBase64(pequena) },
-          });
+          conteudo.push(await imagemParaClaude(store, m.id, blob, 640, 0.75));
         }
         return ok(conteudo);
       }
@@ -409,8 +405,7 @@ async function executar(
           for (const chave of chaves) {
             const blob = await store.lerBlob(chave);
             if (!blob) continue;
-            const pequena = await reduzirImagem(blob, 480, 0.72);
-            conteudo.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await blobParaBase64(pequena) } });
+            conteudo.push(await imagemParaClaude(store, m.id, blob, 480, 0.72, chave === m.id ? undefined : chave.slice(m.id.length + 1)));
           }
         }
         return ok(conteudo);
@@ -576,10 +571,7 @@ async function montarMensagem(
     }
     blocos.push({ type: "text", text: `[midia:${m.id}] Imagem "${m.titulo}", ${origem}:` });
     const blob = await store.lerBlob(m.id);
-    if (blob) {
-      const pequena = await reduzirImagem(blob, 1024, 0.8);
-      blocos.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await blobParaBase64(pequena) } });
-    }
+    if (blob) blocos.push(await imagemParaClaude(store, m.id, blob, 1024, 0.8));
   }
   blocos.push({ type: "text", text: texto });
   return blocos;

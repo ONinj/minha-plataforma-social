@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatarCreditos } from "@/lib/custo";
 import { api } from "@/lib/nuvem";
+import { useIntervalo } from "@/lib/intervalo";
 import { useStore } from "@/lib/store";
 import Icone from "../Icone";
 import { Mensagens, hora, type MensagemSuporte } from "../Suporte";
@@ -69,20 +70,11 @@ export default function Suporte() {
   useEffect(() => {
     carregarConfig();
   }, [carregarConfig]);
+  useIntervalo(carregarLista, 20000);
+  useIntervalo(() => atual && carregarDetalhe(atual), 10000, { ativo: !!atual });
   useEffect(() => {
-    carregarLista();
-    const t = setInterval(carregarLista, 15000);
-    return () => clearInterval(t);
-  }, [carregarLista]);
-  useEffect(() => {
-    if (!atual) {
-      setDetalhe(null);
-      return;
-    }
-    carregarDetalhe(atual);
-    const t = setInterval(() => carregarDetalhe(atual), 10000);
-    return () => clearInterval(t);
-  }, [atual, carregarDetalhe]);
+    if (!atual) setDetalhe(null);
+  }, [atual]);
   useEffect(() => {
     const t = setTimeout(() => setFiltro((f) => ({ ...f, busca: buscaDigitada.trim() })), 400);
     return () => clearTimeout(t);

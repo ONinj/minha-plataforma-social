@@ -33,6 +33,8 @@ export type Midia = {
   /** Endereço do arquivo já enviado ao fal.ai (reaproveitado por alguns dias). */
   falUrl?: string;
   falUrlEm?: string;
+  /** Id da imagem já guardada nos arquivos da Anthropic, por tamanho (ex.: {"1024": "file_..."}). */
+  arquivosClaude?: Record<string, string>;
   /** Acompanhamento ao vivo da produção (vídeos). */
   iniciadoEm?: string;
   prontoEm?: string;

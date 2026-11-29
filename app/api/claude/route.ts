@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { consumoDaResposta, custoEmDolar } from "@/lib/custoClaude";
 import {
+  ErroHttp,
   MODO_NUVEM,
   acertar,
   chaveAnthropic,
@@ -9,6 +10,7 @@ import {
   exigirRecurso,
   reservar,
   responderErro,
+  sql,
   usdParaCreditos,
   type Contexto,
 } from "@/lib/servidor/contexto";
@@ -68,6 +70,22 @@ function tokensDeEntrada(corpo: Corpo): number {
   return Math.ceil(tokens);
 }
 
+/** Ids de arquivos (imagens/documentos guardados na Anthropic) usados na conversa. */
+function idsDeArquivos(mensagens: unknown): string[] {
+  const ids = new Set<string>();
+  const visitar = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(visitar);
+    else if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      const fonte = o.source as { type?: string; file_id?: string } | undefined;
+      if ((o.type === "image" || o.type === "document") && fonte?.type === "file" && fonte.file_id) ids.add(String(fonte.file_id));
+      else Object.values(o).forEach(visitar);
+    }
+  };
+  visitar(mensagens);
+  return [...ids];
+}
+
 export async function POST(req: Request) {
   let ctx: Contexto | null = null;
   try {
@@ -85,6 +103,17 @@ export async function POST(req: Request) {
     }
     const apiKey = chaveAnthropic(req);
     if (!apiKey) return Response.json({ error: "Chave da Anthropic não configurada." }, { status: 400 });
+    // Imagens guardadas nos arquivos da Anthropic: só pode usar as da própria conta.
+    if (ctx) {
+      const ids = idsDeArquivos(corpo.messages);
+      if (ids.length) {
+        // Sem a tabela (atualização 011 não rodada), nenhuma imagem foi guardada por aqui: recusa.
+        const n = await sql()`select count(*)::int as n from claude_arquivos where conta_id = ${ctx.conta.id}::uuid and file_id = any(${ids})`
+          .then((r) => r[0].n as number)
+          .catch(() => -1);
+        if (n !== ids.length) throw new ErroHttp(403, "Uma das imagens da conversa não pertence a esta conta.");
+      }
+    }
     const maxTokens = Math.min(MAX_TOKENS, Math.max(256, Math.round(Number(corpo.maxTokens) || 16000)));
     let reserva: { ref: string; reservado: number } | null = null;
     if (ctx) {
