@@ -393,6 +393,7 @@ export default function PaginaVendas() {
           <span className="linha" style={{ gap: 16 }}>
             <a href="/termos">Termos de uso</a>
             <a href="/privacidade">Privacidade</a>
+            <a href="/exclusao-de-dados">Exclusão de dados</a>
             {zap && <a href={zap} target="_blank" rel="noreferrer">WhatsApp</a>}
           </span>
         </div>

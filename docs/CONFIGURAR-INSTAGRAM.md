@@ -12,7 +12,9 @@ Depois faça o mesmo com `supabase/migrations/003_metricool.sql`.
 3. No painel do app: **Instagram → API setup with Instagram login**.
 4. Em **Set up Instagram business login → Business login settings**:
    - **OAuth redirect URIs**: `https://SEU-SITE.vercel.app/api/instagram/retorno`
-   - **Deauthorize callback URL** e **Data deletion request URL**: `https://SEU-SITE.vercel.app/exclusao-de-dados`
+   - **Deauthorize callback URL**: `https://SEU-SITE.vercel.app/api/instagram/desautorizar`
+   - **Data deletion request URL**: `https://SEU-SITE.vercel.app/api/instagram/exclusao`
+     (a Meta avisa esses endereços sozinha; o Galhos apaga a conexão e devolve um código de confirmação)
 5. Copie o **Instagram app ID** e o **Instagram app secret** (ficam nessa mesma tela; não confunda com o App ID do Facebook).
 6. **App settings → Basic**: Privacy Policy URL = `https://SEU-SITE.vercel.app/privacidade`.
 7. Enquanto o app está em **Development**, só contas adicionadas como testadoras funcionam:

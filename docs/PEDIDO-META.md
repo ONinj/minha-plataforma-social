@@ -35,7 +35,13 @@ Em **App settings → Basic**:
 - **E-mail de contato**: o Gmail do Galhos.
 - **Privacy Policy URL**: `https://SEU-DOMINIO/privacidade`
 - **Terms of Service URL**: `https://SEU-DOMINIO/termos`
-- **User data deletion**: `https://SEU-DOMINIO/exclusao-de-dados`
+- **User data deletion**: escolha **Data deletion callback URL** → `https://SEU-DOMINIO/api/instagram/exclusao`
+  (se pedir instruções em vez de endereço: `https://SEU-DOMINIO/exclusao-de-dados`)
+
+E na Vercel, confira estas variáveis (aparecem na Política de privacidade, que a Meta lê):
+- `NEXT_PUBLIC_EMAIL_CONTATO` = o Gmail do Galhos
+- `NEXT_PUBLIC_RAZAO_SOCIAL` = o nome da empresa como está no CNPJ
+- `NEXT_PUBLIC_CNPJ` = o CNPJ
 
 ## Etapa 4 — Conta de teste para quem vai analisar (10 min)
 A equipe da Meta precisa entrar no Galhos para ver funcionando:
