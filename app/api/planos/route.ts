@@ -17,8 +17,11 @@ export async function GET() {
         cambio: Number(cfg.cambio),
         precos: cfg.precos,
         whatsapp: process.env.NEXT_PUBLIC_WHATSAPP ?? "",
-        // Publicação automática só aparece como disponível quando estiver ligada de verdade.
-        publicacaoAtiva: plataformaConfigurada() || !!(process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET),
+        // Publicação automática só aparece como disponível quando estiver ligada de verdade
+        // (Instagram direto: só depois da aprovação da Meta, marcada com PUBLICACAO_AUTOMATICA=liberada).
+        publicacaoAtiva:
+          plataformaConfigurada() ||
+          (process.env.PUBLICACAO_AUTOMATICA === "liberada" && !!(process.env.INSTAGRAM_APP_ID && process.env.INSTAGRAM_APP_SECRET)),
       },
       { headers: { "Cache-Control": "public, max-age=300" } },
     );

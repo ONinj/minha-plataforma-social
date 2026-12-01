@@ -31,6 +31,7 @@ export function beneficios(r: Recursos): { texto: string; tem: boolean }[] {
     { texto: r.seedance ? `Seedance até ${res?.length ? res[res.length - 1] : "1080p"}` : "Seedance", tem: !!r.seedance },
     { texto: "Biblioteca de referências", tem: !!r.biblioteca },
     { texto: "Importar do Google Drive", tem: !!r.drive },
+    { texto: "Postar no Instagram em um toque", tem: true },
     {
       texto: !r.instagram
         ? "Publicação automática no Instagram"

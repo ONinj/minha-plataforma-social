@@ -30,6 +30,7 @@ Adicione em Settings → Environment Variables e faça Redeploy:
 | `CHAVE_CRIPTO` | um texto aleatório longo (40+ letras e números). **Não troque depois**: ele protege os tokens salvos |
 | `CRON_SECRET` | outro texto aleatório longo (é a senha do relógio) |
 | `NEXT_PUBLIC_EMAIL_CONTATO` | (opcional) e-mail de contato que aparece na política de privacidade |
+| `PUBLICACAO_AUTOMATICA` | `liberada` — **só depois que a Meta aprovar** (até lá a página de vendas mostra "em breve" e os clientes usam o "Postar em um toque") |
 
 ## 4. Relógio que publica na hora (5 min)
 Supabase → **Database → Extensions**: ligue **pg_cron** e **pg_net**.
@@ -59,6 +60,8 @@ Para remover: `select cron.unschedule('publicar-instagram');`
 4. O calendário mostra 📸 Automático → 📸 Publicando… → 📸 Publicado ↗ (link do post) ou 📸 Erro (com o motivo).
 
 ## Para publicar nas contas dos clientes (App Review)
+Passo a passo completo, com roteiro do vídeo e textos prontos: **`docs/PEDIDO-META.md`**.
+
 No modo Development só funcionam as contas testadoras. Para qualquer cliente conectar:
 1. **App settings → Basic**: ícone, categoria, e-mail de contato, URLs de privacidade e exclusão (já existem).
 2. **Business verification** da sua empresa (documentos/CNPJ).

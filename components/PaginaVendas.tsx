@@ -20,7 +20,7 @@ type Planos = {
 const PASSOS = [
   { n: "1", titulo: "Crie o perfil da marca", texto: "Responda 7 perguntas rápidas ou envie o manual da marca. A IA aprende o tom de voz, as cores e o estilo do seu cliente." },
   { n: "2", titulo: "Peça ao gerente", texto: "\"Monte o planejamento de dezembro\" ou \"crie 3 reels da promoção\". Ele planeja, escreve as legendas e cria as imagens e os vídeos." },
-  { n: "3", titulo: "Aprove e publique", texto: "Tudo chega para você aprovar. O que você aprova vai para o calendário e pode sair sozinho no Instagram." },
+  { n: "3", titulo: "Aprove e publique", texto: "Tudo chega para você aprovar. O que você aprova vai para o calendário e, na hora marcada, vai para o Instagram em um toque, com a legenda pronta." },
 ];
 
 const FUNCOES = [
@@ -42,7 +42,7 @@ const TELAS = [
   { img: "/vendas/perfil-marca.jpg", titulo: "Perfil da marca", texto: "A IA aprende o jeito de cada cliente." },
 ];
 
-const FAIXA = ["Claude", "Nano Banana", "Veo 3.1", "Seedance", "Legendas automáticas", "Editor de vídeo", "Aprovação por link", "Calendário", "Equipe", "Publicação no Instagram"];
+const FAIXA = ["Claude", "Nano Banana", "Veo 3.1", "Seedance", "Legendas automáticas", "Editor de vídeo", "Aprovação por link", "Calendário", "Equipe", "Postar em um toque"];
 
 const PUBLICOS = [
   { titulo: "Social medias", texto: "Atenda mais clientes sem perder qualidade: o gerente faz o trabalho pesado e você aprova.", icone: "perfis" },
@@ -143,9 +143,9 @@ export default function PaginaVendas() {
 
   // Enquanto a publicação automática não estiver ligada na plataforma, a página diz "em breve".
   const emBreve = !dados?.publicacaoAtiva;
-  const funcoes = FUNCOES.map((f) => (f.publicacao && emBreve ? { ...f, titulo: `${f.titulo} (em breve)`, texto: "Veja o mês inteiro organizado. Em breve, os posts vão poder sair sozinhos no Instagram na data marcada." } : f));
+  const funcoes = FUNCOES.map((f) => (f.publicacao && emBreve ? { ...f, titulo: "Calendário e postagem em um toque", texto: "Veja o mês inteiro organizado. Na hora marcada, um toque no celular e o post vai para o Instagram com a legenda pronta. Publicação automática em breve." } : f));
   const perguntas = PERGUNTAS.map((q) =>
-    q.publicacao && emBreve ? { ...q, r: "Está chegando. Hoje você aprova, baixa as peças e posta; em breve os planos pagos vão publicar sozinhos no Instagram na data marcada." } : q,
+    q.publicacao && emBreve ? { ...q, r: "Está chegando. Hoje, na hora marcada, o Galhos avisa e você posta em um toque pelo celular: a arte vai direto para o Instagram e a legenda já fica copiada. Em breve os planos pagos vão publicar sozinhos na data marcada." } : q,
   );
   const zap = dados?.whatsapp
     ? `https://wa.me/${dados.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Quero saber mais sobre a Galhos.")}`

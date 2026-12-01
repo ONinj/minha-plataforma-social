@@ -8,6 +8,8 @@ import { atualizarConexoes, sincronizarPublicacoes } from "@/lib/instagram";
 import { sincronizarDecisoes } from "@/lib/aprovacaoCliente";
 import { useIntervalo } from "@/lib/intervalo";
 import { registrarStoreDoGerente, useTarefaGerente } from "@/lib/tarefaGerente";
+import { horaDePostar } from "@/lib/postarManual";
+import { useAgora } from "@/lib/progresso";
 import { MODO_NUVEM, api, eventosNuvem, pediuNovaSenha } from "@/lib/nuvem";
 import { brl } from "@/lib/util";
 import Admin from "./abas/Admin";
@@ -112,6 +114,19 @@ function Plataforma() {
   const storeRef = useRef(store);
   // O gerente trabalha fora da tela da Central: sempre com a versão mais nova dos dados.
   const gerente = useTarefaGerente();
+  // Posts que chegaram na hora e precisam do toque para postar: contador no Calendário e aviso uma vez.
+  const agoraMin = useAgora(60000);
+  const devidos = horaDePostar(store.estado.agendamentos, agoraMin);
+  const paraPostar = devidos.length;
+  const avisados = useRef(new Set<string>());
+  useEffect(() => {
+    const novos = devidos.filter((a) => !avisados.current.has(a.id));
+    novos.forEach((a) => avisados.current.add(a.id));
+    // Na primeira passada só registra (não avisa de coisas antigas ao abrir o site).
+    if (!avisados.current.has("_inicio")) return void avisados.current.add("_inicio");
+    if (novos.length) store.avisar(`Hora de postar: ${novos.map((a) => a.titulo).join(", ")}. Abra o Calendário e toque em "Postar no Instagram".`, "info");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [devidos.map((a) => a.id).join(",")]);
   useEffect(() => registrarStoreDoGerente(store));
   storeRef.current = store;
   const gerando = conta.marcas.some((m) => m.midias.some((x) => x.status === "gerando"));
@@ -250,6 +265,7 @@ function Plataforma() {
                 {a.nome}
                 {a.id === "central" && aba !== "central" && gerente.pedido && <span className="contador" title="O gerente precisa da sua aprovação">!</span>}
                 {a.id === "central" && aba !== "central" && gerente.ocupado && !gerente.pedido && <span className="girando peq" title={gerente.etapa ?? "O gerente está trabalhando"} />}
+                {a.id === "agendamentos" && paraPostar > 0 && <span className="contador" title="Posts na hora de postar">{paraPostar}</span>}
                 {a.id === "aprovacoes" && pendentes > 0 && <span className="contador">{pendentes}</span>}
                 {a.id === "suporte" && suporteNovas > 0 && <span className="contador">{suporteNovas}</span>}
                 {travada(a.id) ? (

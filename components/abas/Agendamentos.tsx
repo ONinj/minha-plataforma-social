@@ -5,6 +5,8 @@ import { useStore } from "@/lib/store";
 import { REDES, type Agendamento, type StatusAgendamento, type TipoConteudo } from "@/lib/tipos";
 import { agoraISO, formatarData, novoId, linkSeguro } from "@/lib/util";
 import { agendarNoInstagram, cancelarNoInstagram, sincronizarPublicacoes, useInstagram } from "@/lib/instagram";
+import { horaDePostar, postarNoInstagram, prepararArquivos } from "@/lib/postarManual";
+import { useAgora } from "@/lib/progresso";
 import Icone from "../Icone";
 import { BotaoBaixar, CartaoMidia } from "../MidiaView";
 
@@ -36,6 +38,8 @@ export default function Agendamentos() {
   });
   const [filtro, setFiltro] = useState<StatusAgendamento | "todos">("todos");
   const [aberto, setAberto] = useState<Agendamento | "novo" | null>(null);
+  const agora = useAgora(60000);
+  const paraPostar = horaDePostar(estado.agendamentos, agora);
 
   const doMes = estado.agendamentos
     .filter((a) => {
@@ -110,6 +114,33 @@ export default function Agendamentos() {
         </button>
       </div>
 
+      {paraPostar.length > 0 && (
+        <div className="cartao hora-postar" style={{ marginBottom: 18 }}>
+          <h3 style={{ marginTop: 0 }}>
+            <Icone nome="instagram" /> Hora de postar ({paraPostar.length})
+          </h3>
+          <p className="ajuda" style={{ marginTop: -4 }}>
+            No celular, toque em <b>Postar no Instagram</b>: a legenda é copiada e a arte já vai para o Instagram. É só colar a legenda e publicar.
+          </p>
+          <div className="lista">
+            {paraPostar.map((a) => (
+              <div key={a.id} className="linha hora-postar-item">
+                <span>
+                  <b>{a.titulo}</b>
+                  <span className="ajuda"> · {formatarData(a.data)} · {a.tipo}</span>
+                </span>
+                <span className="linha" style={{ gap: 6 }}>
+                  <BotaoPostar a={a} preparar aoPostar={() => mudarStatus(a.id, "postado")} />
+                  <button className="botao sec peq" onClick={() => mudarStatus(a.id, "postado")}>
+                    <Icone nome="check" tamanho={14} /> Já postei
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="resumo">
         {(Object.keys(NOMES_STATUS_AGD) as StatusAgendamento[]).map((s) => (
           <div key={s} className="cartao">
@@ -169,6 +200,9 @@ export default function Agendamentos() {
                     <button className="botao sec peq" onClick={() => mudarStatus(a.id, a.status === "a_programar" ? "programado" : "postado")}>
                       <Icone nome="check" tamanho={14} /> {a.status === "a_programar" ? "Programado" : "Postado"}
                     </button>
+                  )}
+                  {a.status !== "postado" && a.status !== "cancelado" && a.midias.length > 0 && (
+                    <BotaoPostar a={a} secundario aoPostar={() => mudarStatus(a.id, "postado")} />
                   )}
                   <button className="botao sec peq" onClick={() => copiar(a)}>
                     <Icone nome="copiar" tamanho={14} /> Legenda
@@ -421,5 +455,40 @@ function PainelInstagram({ item, aoFechar }: { item: Agendamento; aoFechar: () =
         </>
       )}
     </div>
+  );
+}
+
+/** Copia a legenda e manda a arte/vídeo para o Instagram pelo compartilhar do celular (no computador, baixa). */
+function BotaoPostar({ a, preparar, secundario, aoPostar }: { a: Agendamento; preparar?: boolean; secundario?: boolean; aoPostar: () => void }) {
+  const store = useStore();
+  const [trabalhando, setTrabalhando] = useState(false);
+  // Deixa os arquivos prontos antes do toque: o celular só abre o compartilhar logo depois do toque.
+  useEffect(() => {
+    if (preparar) prepararArquivos(store, a).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preparar, a.id, a.midias.join(",")]);
+
+  async function postar() {
+    setTrabalhando(true);
+    try {
+      const r = await postarNoInstagram(store, a);
+      if (r === "compartilhado") {
+        if (window.confirm("Conseguiu postar no Instagram? Marcar como postado no calendário?")) aoPostar();
+      } else if (r === "baixado") {
+        store.avisar("Arte baixada e legenda copiada. Abra o Instagram, escolha o arquivo e cole a legenda. Depois marque como postado.", "info");
+      } else if (r === "sem_arquivo") {
+        store.avisar("Não achei a arte deste post neste aparelho. A legenda foi copiada.", "erro");
+      }
+    } catch (e) {
+      store.avisar(`Não consegui preparar o post: ${(e as Error).message}`, "erro");
+    } finally {
+      setTrabalhando(false);
+    }
+  }
+
+  return (
+    <button className={`botao peq ${secundario ? "sec" : ""}`} disabled={trabalhando} onClick={postar} title="Copia a legenda e abre o Instagram com a arte">
+      {trabalhando ? <span className="girando" /> : <Icone nome="instagram" tamanho={14} />} Postar no Instagram
+    </button>
   );
 }

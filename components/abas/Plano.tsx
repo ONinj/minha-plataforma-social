@@ -194,7 +194,8 @@ export default function Plano() {
             <li>Dezenas de perfis de clientes</li>
             <li>Todas as IAs no máximo</li>
             <li>Créditos e valor combinados</li>
-            <li>Publicação automática no Instagram</li>
+            <li>Postar no Instagram em um toque</li>
+            <li>Publicação automática (em breve)</li>
             <li>Maior desconto nas recargas</li>
             <li>Atendimento dedicado</li>
           </ul>

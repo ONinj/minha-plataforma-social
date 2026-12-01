@@ -738,3 +738,8 @@ html:has(.vendas) { scroll-behavior: smooth; }
 .fila-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px dashed var(--borda, rgba(255,255,255,.15)); border-radius: 12px; font-size: 14px; color: var(--texto-2); }
 .fila-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aba .girando.peq { width: 12px; height: 12px; border-width: 2px; margin-left: auto; }
+
+/* Hora de postar (postar em um toque) */
+.hora-postar { border-color: rgba(139,92,246,.45); background: linear-gradient(180deg, rgba(139,92,246,.10), transparent); }
+.hora-postar-item { justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.hora-postar-item:first-child { border-top: 0; }
