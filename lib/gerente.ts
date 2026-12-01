@@ -17,7 +17,7 @@ import {
   usarKit,
 } from "./otimizacao";
 import { mensagemDePerfil, textoDoPerfil } from "./perfil";
-import { textoCusto } from "./custo";
+import { tabelaDeCreditos, textoCusto } from "./custo";
 import { desdeOResumo } from "./resumo";
 import { agendarNoInstagram, cancelarNoInstagram, resumoPublicacaoParaGerente } from "./instagram";
 import { agoraISO, novoId } from "./util";
@@ -511,7 +511,7 @@ export async function rodarGerente(
       ? [...pendentes, ...(typeof conteudo === "string" ? [{ type: "text" as const, text: conteudo }] : conteudo)]
       : conteudo,
   });
-  const perfil = mensagemDePerfil(desdeOResumo(store.obter().chatGerente), textoDoPerfil(store));
+  const perfil = mensagemDePerfil(desdeOResumo(store.obter().chatGerente), [textoDoPerfil(store), tabelaDeCreditos(store.nuvem)].filter(Boolean).join("\n\n"));
   if (perfil) adicionarMensagem(store, perfil);
 
   for (let volta = 0; volta < 25; volta++) {
