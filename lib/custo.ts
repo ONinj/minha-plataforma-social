@@ -58,5 +58,6 @@ export function tabelaDeCreditos(n: InfoPrecos | null | undefined): string {
       if (n.precos.seedance_por_segundo[r] != null)
         linhas.push(`- Vídeo Seedance ${r} de ${n.precos.segundos_seedance}s: ${cr(n.precos.seedance_por_segundo[r] * n.precos.segundos_seedance)} créditos`);
   linhas.push("- Cada resposta sua (gerente): em geral de 1 a 5 créditos, mais em pedidos longos");
+  linhas.push(`- Pesquisa na internet: cerca de ${cr(0.01 + (6000 * 4) / 1_000_000)} créditos por busca (some se for pesquisar)`);
   return linhas.join("\n");
 }

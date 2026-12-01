@@ -53,7 +53,7 @@ function TurnoConcluido({ mensagens, itens }: { mensagens: MensagemClaude[]; ite
   const etapas = pedido === null ? itens : resto;
   // A resposta final é o texto da última mensagem do Claude neste turno.
   const ultimaIa = [...etapas].reverse().find((i) => mensagens[i].role === "assistant");
-  let ferramentas = 0, imagens = 0, videos = 0, aprovacoes = 0, avisos = 0, resumida = false;
+  let ferramentas = 0, imagens = 0, videos = 0, aprovacoes = 0, avisos = 0, pesquisas = 0, resumida = false;
   for (const i of etapas) {
     const m = mensagens[i];
     if (typeof m.content === "string") continue;
@@ -64,6 +64,10 @@ function TurnoConcluido({ mensagens, itens }: { mensagens: MensagemClaude[]; ite
         if (b.name === "gerar_video") videos++;
         if (b.name === "enviar_para_aprovacao") aprovacoes++;
       }
+      if (b.type === "server_tool_use" && (b.name === "web_search" || b.name === "web_fetch")) {
+        ferramentas++;
+        pesquisas++;
+      }
       if (b.type === "tool_result" && b.is_error) avisos++;
       if (b.type === "compaction") resumida = true;
     }
@@ -72,6 +76,7 @@ function TurnoConcluido({ mensagens, itens }: { mensagens: MensagemClaude[]; ite
     imagens && plural(imagens, "imagem", "imagens"),
     videos && plural(videos, "vídeo", "vídeos"),
     aprovacoes && `${plural(aprovacoes, "item", "itens")} para aprovação`,
+    pesquisas && `${plural(pesquisas, "pesquisa", "pesquisas")} na internet`,
     avisos && `⚠️ ${plural(avisos, "aviso", "avisos")}`,
     resumida && "conversa resumida",
   ].filter(Boolean);
@@ -179,6 +184,12 @@ function Mensagem({ msg, parte }: { msg: MensagemClaude; parte?: "texto" | "etap
         }
         if (b.type === "compaction") {
           return <div key={i} className="ferramenta">🗜 Conversa resumida automaticamente para economizar (o gerente continua lembrando do que importa)</div>;
+        }
+        if ((b.type as string) === "server_tool_use") {
+          const st = b as unknown as { name: string; input?: { query?: string; url?: string } };
+          if (st.name === "web_search") return <div key={i} className="ferramenta">🔎 Pesquisou na internet: {st.input?.query ?? ""}</div>;
+          if (st.name === "web_fetch") return <div key={i} className="ferramenta">🌐 Leu a página: {st.input?.url ?? ""}</div>;
+          return null;
         }
         if (b.type === "tool_use") {
           const entrada = b.input as { titulo?: string };

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { consumoDaResposta, custoEmDolar } from "@/lib/custoClaude";
+import { PRECO_BUSCA_USD, consumoDaResposta, custoEmDolar } from "@/lib/custoClaude";
 import { PREFIXO_PERFIL } from "@/lib/perfil-prefixo";
 import { sistemaDo } from "@/lib/prompts";
 import {
@@ -48,6 +48,22 @@ Não inclua cumprimentos nem explicações já superadas. Nunca invente ou alter
 
 const ORDEM_ESFORCO = ["low", "medium", "high", "xhigh", "max"];
 const MAX_TOKENS = 16000; // acima disso a biblioteca da Anthropic exige streaming
+
+/** Pesquisa na internet do gerente: poucas buscas por pedido e páginas cortadas, para o custo ficar sob controle. */
+const BUSCAS_POR_PEDIDO = 3;
+const PAGINAS_POR_PEDIDO = 2;
+const TOKENS_POR_PAGINA = 6000;
+const TOKENS_POR_BUSCA = 6000; // estimativa (pessimista) do que uma busca devolve, para a reserva de créditos
+
+function ferramentasDaWeb(modelo: string) {
+  // As versões com filtro dinâmico (mais econômicas) não existem no Haiku.
+  const nova = !modelo.includes("haiku");
+  const local = { type: "approximate" as const, country: "BR", timezone: "America/Sao_Paulo" };
+  return [
+    { type: nova ? "web_search_20260209" : "web_search_20250305", name: "web_search", max_uses: BUSCAS_POR_PEDIDO, user_location: local },
+    { type: nova ? "web_fetch_20260209" : "web_fetch_20250910", name: "web_fetch", max_uses: PAGINAS_POR_PEDIDO, max_content_tokens: TOKENS_POR_PAGINA },
+  ];
+}
 
 /**
  * Estimativa pessimista do custo (sem contar o desconto do cache), usada para reservar créditos antes da chamada.
@@ -126,11 +142,19 @@ export async function POST(req: Request) {
       }
     }
     const maxTokens = Math.min(MAX_TOKENS, Math.max(256, Math.round(Number(corpo.maxTokens) || 16000)));
+    // Ferramentas: o navegador só manda as ferramentas da plataforma (as da Anthropic são decididas aqui,
+    // com limites), e a pesquisa na internet só existe para o gerente.
+    const ferramentas = [
+      ...(corpo.tools ?? []).filter((t) => !(t as { type?: string }).type || (t as { type?: string }).type === "custom"),
+      ...(corpo.prompt === "gerente" ? ferramentasDaWeb(corpo.model) : []),
+    ];
     let reserva: { ref: string; reservado: number } | null = null;
     if (ctx) {
       // Reserva o custo máximo provável ANTES de chamar (ou o saldo que houver, com no mínimo 1 crédito).
       const [entrada, saida] = ctx.precos.claude[corpo.model] ?? [4, 20];
-      const usdMax = (tokensDeEntrada(corpo) * entrada + maxTokens * saida) / 1_000_000;
+      // Com pesquisa: até BUSCAS_POR_PEDIDO buscas e as páginas lidas entram no custo máximo reservado.
+      const extraWeb = corpo.prompt === "gerente" ? BUSCAS_POR_PEDIDO * (PRECO_BUSCA_USD + (TOKENS_POR_BUSCA * entrada) / 1_000_000) : 0;
+      const usdMax = (tokensDeEntrada(corpo) * entrada + maxTokens * saida) / 1_000_000 + extraWeb;
       reserva = await reservar(ctx, { max: usdParaCreditos(ctx, usdMax), minimo: 1, descricao: `${corpo.uso ?? "Claude"} · em andamento` });
     }
     const client = new Anthropic({ apiKey });
@@ -144,7 +168,7 @@ export async function POST(req: Request) {
         // Sempre as instruções do servidor, com a regra de "só marketing" na frente.
         system: [{ type: "text", text: sistemaDo(corpo.prompt), cache_control: ttl }],
         messages: corpo.messages,
-        tools: corpo.tools && corpo.tools.length > 0 ? corpo.tools : undefined,
+        tools: ferramentas.length > 0 ? (ferramentas as typeof corpo.tools) : undefined,
         output_config: corpo.effort ? { effort: corpo.effort } : undefined,
         // Se algum trecho antigo da conversa não bater com o raciocínio salvo, a API
         // descarta esse raciocínio e segue, em vez de travar a conversa com erro 400.
@@ -176,7 +200,7 @@ export async function POST(req: Request) {
         custoUsd: usd,
         descricao: `${corpo.uso ?? "Claude"} · ${resposta.model}${c.compactou ? " · conversa resumida" : ""}`,
         // Para o painel de consumo (só números, nada do conteúdo da conversa).
-        meta: { claude: { uso: corpo.uso ?? "Claude", modelo: resposta.model, esforco: corpo.effort ?? null, ent: c.entrada, sai: c.saida, lido: c.cacheLido, gravado: c.cache5m + c.cache1h, resumo: c.compactou } },
+        meta: { claude: { uso: corpo.uso ?? "Claude", modelo: resposta.model, esforco: corpo.effort ?? null, ent: c.entrada, sai: c.saida, lido: c.cacheLido, gravado: c.cache5m + c.cache1h, resumo: c.compactou, buscas: c.buscas } },
       });
     }
     return comSaldo(Response.json(resposta), ctx);
