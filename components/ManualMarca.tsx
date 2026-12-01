@@ -21,12 +21,6 @@ const PEDIDO_PARA_O_CLAUDE = `Com base em tudo o que conversamos, crie um docume
 9. Exemplos: legendas e posts que aprovei.
 Onde você não tiver a informação, escreva "a definir".`;
 
-const SISTEMA = `Você organiza manuais de marca para uma plataforma de social media. Leia o PDF e responda SOMENTE com um JSON válido, sem texto antes ou depois:
-{"guia": "...", "faltando": ["...", "..."], "modelo_em_branco": false}
-- "guia": guia da marca em markdown, em português, até 5.000 caracteres, com as seções: ## Empresa, ## Público, ## Tom de voz, ## Identidade visual, ## Produtos e diferenciais, ## Conteúdo e formatos, ## Estilo de vídeo, ## Regras, ## Exemplos aprovados, ## A definir. Use só o que está no PDF; não invente. O que não estiver no PDF vai para "A definir".
-- "faltando": as informações importantes que não estão no PDF, como perguntas curtas para o dono da marca (no máximo 15, das mais importantes para as menos).
-- "modelo_em_branco": true se o PDF for um modelo/questionário sem respostas preenchidas.`;
-
 function paraBase64(arquivo: File): Promise<string> {
   return new Promise((ok, falha) => {
     const r = new FileReader();
@@ -52,7 +46,7 @@ export async function lerManualPdf(store: Store, arquivo: File, falarComGerente:
   try {
     const dados = await paraBase64(arquivo);
     const r = await chamarClaude(store, {
-      system: SISTEMA,
+      prompt: "manual",
       modelo: "claude-sonnet-5-5",
       uso: "Manual da marca",
       messages: [

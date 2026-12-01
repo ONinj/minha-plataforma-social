@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { consumoDaResposta, custoEmDolar } from "@/lib/custoClaude";
+import { PREFIXO_PERFIL } from "@/lib/perfil-prefixo";
+import { sistemaDo } from "@/lib/prompts";
 import {
   ErroHttp,
   MODO_NUVEM,
@@ -21,7 +23,8 @@ export const maxDuration = 300;
 type Corpo = {
   model: string;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
-  system?: string;
+  /** Qual das instruções do servidor usar ("gerente", "chat", "editor", "manual"). O texto nunca vem do navegador. */
+  prompt?: string;
   messages: Anthropic.Beta.BetaMessageParam[];
   tools?: Anthropic.Beta.BetaTool[];
   maxTokens?: number;
@@ -51,7 +54,7 @@ const MAX_TOKENS = 16000; // acima disso a biblioteca da Anthropic exige streami
  * Texto ~3,5 caracteres por token; imagem ~1.600 tokens; PDF ~1 token a cada 3 bytes (no máximo 200 mil).
  */
 function tokensDeEntrada(corpo: Corpo): number {
-  let tokens = (corpo.system?.length ?? 0) / 3.5 + JSON.stringify(corpo.tools ?? []).length / 3.5;
+  let tokens = sistemaDo(corpo.prompt).length / 3.5 + JSON.stringify(corpo.tools ?? []).length / 3.5;
   // Depois de um resumo automático, a API só lê dali em diante.
   const ultimoResumo = corpo.messages.findLastIndex((m) => Array.isArray(m.content) && m.content.some((b) => (b as { type?: string }).type === "compaction"));
   const visitar = (v: unknown): void => {
@@ -90,6 +93,14 @@ export async function POST(req: Request) {
   let ctx: Contexto | null = null;
   try {
     const corpo = (await req.json()) as Corpo;
+    // Mensagens de sistema no meio da conversa têm autoridade de instrução: só aceita as que a própria
+    // plataforma cria (perfil da marca e ajuste de esforço). Qualquer outra é recusada.
+    for (const m of (corpo.messages ?? []) as { role: string; content: unknown }[]) {
+      if (m.role !== "system") continue;
+      const soEsforco = Array.isArray(m.content) && m.content.length === 0;
+      const perfil = typeof m.content === "string" && m.content.startsWith(PREFIXO_PERFIL);
+      if (!soEsforco && !perfil) throw new ErroHttp(400, "Mensagem de sistema não permitida.");
+    }
     if (MODO_NUVEM) {
       ctx = await contexto(req);
       exigirRecurso(ctx.recursos.claude.includes(corpo.model), `O modelo ${corpo.model} não está no seu plano.`);
@@ -130,7 +141,8 @@ export async function POST(req: Request) {
         model: corpo.model,
         max_tokens: maxTokens,
         // Instruções fixas + ferramentas: guardadas no cache (são iguais em todas as chamadas).
-        system: corpo.system ? [{ type: "text", text: corpo.system, cache_control: ttl }] : undefined,
+        // Sempre as instruções do servidor, com a regra de "só marketing" na frente.
+        system: [{ type: "text", text: sistemaDo(corpo.prompt), cache_control: ttl }],
         messages: corpo.messages,
         tools: corpo.tools && corpo.tools.length > 0 ? corpo.tools : undefined,
         output_config: corpo.effort ? { effort: corpo.effort } : undefined,

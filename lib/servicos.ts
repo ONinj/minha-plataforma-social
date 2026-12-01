@@ -1,6 +1,7 @@
 "use client";
 
 import { consumoDaResposta, custoEmDolar } from "./custoClaude";
+import type { IdPrompt } from "./prompts";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { useStore } from "./store";
 import { PRECOS_CLAUDE, type Configuracoes, type MensagemClaude, type Midia } from "./tipos";
@@ -41,7 +42,8 @@ const hFal = (c: Configuracoes): Cabecalhos => (MODO_NUVEM ? cabecalhosNuvem() :
 export async function chamarClaude(
   store: Store,
   params: {
-    system?: string;
+    /** Quais instruções o servidor deve usar (o texto fica no servidor, em lib/prompts.ts). */
+    prompt?: IdPrompt;
     messages: MensagemClaude[];
     tools?: Anthropic.Beta.BetaTool[];
     effort?: Configuracoes["esforcoGerente"];
@@ -59,7 +61,7 @@ export async function chamarClaude(
     "/api/claude",
     {
       model: params.modelo ?? config.modeloClaude,
-      system: params.system,
+      prompt: params.prompt,
       messages: params.messages,
       tools: params.tools,
       // "auto" é resolvido pelo gerente (esforço por mensagem); aqui vai o nível de base.

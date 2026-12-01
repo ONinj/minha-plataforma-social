@@ -85,26 +85,8 @@ export function frases(palavras: Palavra[]): Palavra[] {
 
 // ---------------- 2. Plano de edição feito pelo Claude ----------------
 
-const SISTEMA_EDITOR = `Você é o editor de vídeo de uma plataforma de social media. Recebe um vídeo bruto gravado pelo usuário (como algumas imagens tiradas do vídeo, em ordem, e a transcrição com o tempo de cada frase), o guia da marca, o calendário do perfil e o pedido do usuário. Você não assiste ao vídeo inteiro: decida pelos quadros e pela transcrição.
+// As instruções do editor ficam em lib/prompts.ts (aplicadas pelo servidor).
 
-Monte um plano de edição para Instagram e responda SOMENTE com um JSON válido, sem texto antes ou depois:
-{"titulo": "...", "resumo": "...", "encaixe": "...", "formato": "9:16", "cortes": [{"inicio": 0.0, "fim": 0.0}],
- "legendas": {"ativo": true, "posicao": "baixo", "cor": "#FFFFFF", "destaque": "#FFD400", "tamanho": "m", "maiusculas": false},
- "textos": [{"texto": "...", "inicio": 0.0, "fim": 0.0, "posicao": "topo"}],
- "logo": {"ativo": false, "posicao": "topo-direita"},
- "post": {"tipo": "reels", "legenda": "...", "hashtags": "...", "data": "YYYY-MM-DDTHH:mm"}}
-
-Regras:
-- "cortes": os trechos do vídeo ORIGINAL que ficam, em ordem, em segundos. Tire silêncios longos (mais de 0,7 s), gaguejadas, frases repetidas, "ééé", começos falsos e o que não interessa. Não corte uma palavra no meio: use os tempos da transcrição. Sem fala, corte pelo que os quadros mostram.
-- Os 2 primeiros segundos precisam prender: comece pela frase mais forte, se fizer sentido.
-- Respeite a duração pedida; sem pedido, reels de 15 a 45 s e story de até 15 s.
-- "textos": no máximo 3, curtos (até 6 palavras), com tempo no vídeo FINAL (já cortado). Use para o gancho e a chamada para ação.
-- Cores das legendas e dos textos: as da marca, se o guia tiver; senão branco com destaque amarelo.
-- "logo": ative só se o perfil tiver logo (o pedido diz) e combinar com o vídeo.
-- "formato": 9:16 para reels/stories, salvo pedido diferente.
-- "encaixe": em uma ou duas frases, onde este vídeo entra no planejamento/calendário do perfil (data ou lacuna sugerida e por quê).
-- "post": legenda pronta no tom da marca, hashtags e a data sugerida (ou null).
-- "resumo": em 2 ou 3 frases simples, o que você cortou e fez, para o usuário entender.`;
 
 /** Pede ao Claude o plano de edição. */
 export async function planejarEdicao(
@@ -145,7 +127,7 @@ ${transcricao || "(sem fala detectada)"}
 
 Pedido do usuário: ${pedido.trim() || "Faça a melhor edição para um reels deste perfil."}`;
   const resposta = await chamarClaude(store, {
-    system: SISTEMA_EDITOR,
+    prompt: "editor",
     uso: "Editor de vídeo",
     messages: [{ role: "user", content: [...imagens, { type: "text", text: texto }] }],
   });

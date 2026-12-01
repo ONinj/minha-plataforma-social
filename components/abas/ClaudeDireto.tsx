@@ -7,8 +7,6 @@ import { useStore } from "@/lib/store";
 import ChatClaudeView from "../ChatClaudeView";
 import Icone from "../Icone";
 
-const SYSTEM =
-  "Você é o Claude, assistente de marketing e criação de conteúdo para redes sociais. Responda em português do Brasil, de forma clara e prática. Quando pedirem prompts para outras IAs (Gemini, Veo, Seedance), escreva prompts detalhados prontos para copiar.";
 
 export default function ClaudeDireto() {
   const store = useStore();
@@ -26,7 +24,7 @@ export default function ClaudeDireto() {
     });
     try {
       const resposta = await chamarClaude(store, {
-        system: SYSTEM,
+        prompt: "chat",
         messages: store.obter().chatClaude,
         effort: store.obter().config.esforcoGerente,
         uso: "Chat Claude",

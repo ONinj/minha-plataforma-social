@@ -1,4 +1,5 @@
 import type { MensagemClaude } from "./tipos";
+import { PREFIXO_PERFIL } from "./perfil-prefixo";
 
 /** Nome, @ e descrição do perfil ativo, no formato que o Claude recebe. */
 export function textoDoPerfil(store: { marca: { nome: string; arroba: string; perfil: string; guia?: string } }): string {
@@ -7,7 +8,7 @@ export function textoDoPerfil(store: { marca: { nome: string; arroba: string; pe
   return guia?.trim() ? `${base}\n\nGuia da marca (siga em tudo o que criar):\n${guia.trim()}` : base;
 }
 
-const PREFIXO = "Perfil da marca / redes do usuário (atualizado):\n";
+const PREFIXO = PREFIXO_PERFIL;
 
 /**
  * O Claude exige que o texto de sistema e o histórico não mudem durante a conversa.
