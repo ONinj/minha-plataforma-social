@@ -743,3 +743,5 @@ html:has(.vendas) { scroll-behavior: smooth; }
 .hora-postar { border-color: rgba(139,92,246,.45); background: linear-gradient(180deg, rgba(139,92,246,.10), transparent); }
 .hora-postar-item { justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); }
 .hora-postar-item:first-child { border-top: 0; }
+
+.resumo-anterior summary { cursor: pointer; }

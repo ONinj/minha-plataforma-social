@@ -18,6 +18,7 @@ import {
 } from "./otimizacao";
 import { mensagemDePerfil, textoDoPerfil } from "./perfil";
 import { textoCusto } from "./custo";
+import { desdeOResumo } from "./resumo";
 import { agendarNoInstagram, cancelarNoInstagram, resumoPublicacaoParaGerente } from "./instagram";
 import { agoraISO, novoId } from "./util";
 
@@ -493,11 +494,11 @@ export async function rodarGerente(
   // Esforço automático: muda por mensagem (sem perder o cache), dentro do limite do plano.
   if (config.esforcoGerente === "auto") {
     const desejado = limitarEsforco(esforcoDoPedido(texto, anexos.length > 0), store.nuvem?.recursos.esforco_max);
-    if (desejado !== esforcoAtual(store.obter().chatGerente, "medium")) adicionarMensagem(store, mensagemDeEsforco(desejado));
+    if (desejado !== esforcoAtual(desdeOResumo(store.obter().chatGerente), "medium")) adicionarMensagem(store, mensagemDeEsforco(desejado));
   }
   // Aprendizados do perfil (aprovações e ajustes): só vão quando mudaram desde a última vez.
   const novos = aprendizados(aprovacoes, midias);
-  const extra = novos && novos !== ultimosAprendizadosEnviados(store.obter().chatGerente) ? novos : "";
+  const extra = novos && novos !== ultimosAprendizadosEnviados(desdeOResumo(store.obter().chatGerente)) ? novos : "";
   const base = await montarMensagem(store, `[Agora: ${hoje}]\n${texto}`, anexos);
   // Os aprendizados vão num bloco à parte (não aparecem como fala do usuário na tela).
   const conteudo: Anthropic.Beta.BetaMessageParam["content"] = extra
@@ -510,7 +511,7 @@ export async function rodarGerente(
       ? [...pendentes, ...(typeof conteudo === "string" ? [{ type: "text" as const, text: conteudo }] : conteudo)]
       : conteudo,
   });
-  const perfil = mensagemDePerfil(store.obter().chatGerente, textoDoPerfil(store));
+  const perfil = mensagemDePerfil(desdeOResumo(store.obter().chatGerente), textoDoPerfil(store));
   if (perfil) adicionarMensagem(store, perfil);
 
   for (let volta = 0; volta < 25; volta++) {
@@ -520,7 +521,8 @@ export async function rodarGerente(
     try {
       resposta = await chamarClaude(store, {
         prompt: "gerente",
-        messages: chatGerente,
+        // Depois de um resumo automático, só do resumo em diante (o resto a API ignoraria).
+        messages: desdeOResumo(chatGerente),
         tools: FERRAMENTAS,
         effort: config.esforcoGerente,
         uso: "Gerente",

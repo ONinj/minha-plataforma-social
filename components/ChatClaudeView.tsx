@@ -6,6 +6,7 @@ import Markdown from "./Markdown";
 import { formatarTempo, useAgora } from "@/lib/progresso";
 import ControlesIA from "./ControlesIA";
 import Icone from "./Icone";
+import { PREFIXO_RESUMO_ANTERIOR, eResumoAnterior } from "@/lib/resumo";
 import Microfone from "./Microfone";
 import { MidiaPorId } from "./MidiaView";
 import SeletorMidias, { useUpload } from "./SeletorMidias";
@@ -113,7 +114,15 @@ function Mensagem({ msg, parte }: { msg: MensagemClaude; parte?: "texto" | "etap
     }
     const textos = msg.content.filter((b) => b.type === "text");
     const anexos = textos.filter((b) => b.text.startsWith("[midia:")).flatMap((b) => idsDeMidia(b.text));
-    const falas = textos.filter((b) => !b.text.startsWith("[midia:") && !b.text.startsWith("[Aprendizados"));
+    const resumoAnterior = textos.find((b) => eResumoAnterior(b.text));
+    const falas = textos.filter((b) => !b.text.startsWith("[midia:") && !b.text.startsWith("[Aprendizados") && !eResumoAnterior(b.text));
+    if (resumoAnterior && !falas.length && !anexos.length)
+      return (
+        <details className="ferramenta resumo-anterior">
+          <summary>🌱 Conversa nova · o gerente recebeu um resumo da anterior</summary>
+          <div style={{ whiteSpace: "pre-wrap", marginTop: 8 }}>{resumoAnterior.text.slice(PREFIXO_RESUMO_ANTERIOR.length).trim()}</div>
+        </details>
+      );
     return (
       <>
         {anexos.length > 0 && (
@@ -270,7 +279,7 @@ export default function ChatClaudeView({
       }}
     >
       <div className="mensagens">
-        {mensagens.length === 0 && boasVindas}
+        {(mensagens.length === 0 || (mensagens.length === 1 && soResumoAnterior(mensagens[0]))) && boasVindas}
         {turnos(mensagens).map((t, k, todos) =>
           // O pedido em andamento mostra cada etapa ao vivo; os já concluídos recolhem as etapas numa linha.
           ocupado && k === todos.length - 1 ? (
@@ -386,4 +395,9 @@ export function Etapa({ texto, tipico }: { texto: string; tipico?: string }) {
       </span>
     </div>
   );
+}
+
+/** A conversa só tem o resumo da anterior (ainda mostra as boas-vindas). */
+function soResumoAnterior(m: MensagemClaude) {
+  return m.role === "user" && Array.isArray(m.content) && m.content.length === 1 && m.content[0].type === "text" && eResumoAnterior(m.content[0].text);
 }

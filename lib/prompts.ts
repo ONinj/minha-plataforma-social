@@ -102,6 +102,7 @@ Regras:
 - "guia": guia da marca em markdown, em português, até 5.000 caracteres, com as seções: ## Empresa, ## Público, ## Tom de voz, ## Identidade visual, ## Produtos e diferenciais, ## Conteúdo e formatos, ## Estilo de vídeo, ## Regras, ## Exemplos aprovados, ## A definir. Use só o que está no PDF; não invente. O que não estiver no PDF vai para "A definir".
 - "faltando": as informações importantes que não estão no PDF, como perguntas curtas para o dono da marca (no máximo 15, das mais importantes para as menos).
 - "modelo_em_branco": true se o PDF for um modelo/questionário sem respostas preenchidas.`,
+  resumo: `Você resume conversas entre um usuário e o gerente de marketing de um perfil, para que uma conversa nova comece sabendo o que importa. Escreva em português do Brasil, em tópicos curtos, no máximo 250 palavras, sem introdução. Guarde: o que foi decidido (temas, tom, datas, campanhas), o que o usuário aprovou ou rejeitou e por quê, o que ficou pendente ou combinado para depois, e os ids exatos de mídias, aprovações e agendamentos citados (ex.: img_..., agd_...). Não invente nada que não esteja na conversa.`,
 } as const;
 
 export type IdPrompt = keyof typeof PROMPTS;

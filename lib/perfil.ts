@@ -18,7 +18,8 @@ const PREFIXO = PREFIXO_PERFIL;
  */
 export function mensagemDePerfil(chat: MensagemClaude[], perfil: string): MensagemClaude | null {
   const atual = perfil.trim();
-  const ultimo = [...chat].reverse().find((m) => m.role === "system");
+  // O último perfil enviado (ignora as mensagens de ajuste de esforço).
+  const ultimo = [...chat].reverse().find((m) => m.role === "system" && typeof m.content === "string" && m.content.startsWith(PREFIXO));
   const enviado =
     ultimo && typeof ultimo.content === "string" && ultimo.content.startsWith(PREFIXO)
       ? ultimo.content.slice(PREFIXO.length)

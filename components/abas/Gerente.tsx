@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { chamarClaude } from "@/lib/servicos";
+import { PREFIXO_RESUMO_ANTERIOR, transcricao } from "@/lib/resumo";
 import { pedirAoGerente, tirarDaFila, useTarefaGerente } from "@/lib/tarefaGerente";
 import { useStore } from "@/lib/store";
 import ChatClaudeView from "../ChatClaudeView";
@@ -49,21 +51,47 @@ export default function Gerente({
     pedirAoGerente(store, texto, anexos);
   }
 
+  // Conversa nova, limpa e barata, levando um resumo curto da anterior (feito pela IA mais barata).
+  const [preparando, setPreparando] = useState(false);
+  async function novaConversa() {
+    if (!confirm("Começar uma conversa nova com o gerente? Ele leva um resumo do que vocês combinaram aqui. O perfil, o guia da marca, as mídias, as aprovações e o calendário continuam valendo.")) return;
+    const texto = transcricao(store.obter().chatGerente);
+    let resumo = "";
+    if (texto.trim().length > 200) {
+      setPreparando(true);
+      try {
+        const r = await chamarClaude(store, {
+          prompt: "resumo",
+          modelo: "claude-haiku-5-5",
+          effort: "low",
+          uso: "Resumo da conversa",
+          messages: [{ role: "user", content: `Resuma esta conversa:\n\n${texto}` }],
+        });
+        resumo = r.stop_reason === "refusal" ? "" : r.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+      } catch {
+        store.avisar("Não consegui resumir a conversa anterior; a nova começa só com o perfil e o guia da marca.", "info");
+      } finally {
+        setPreparando(false);
+      }
+    }
+    store.atualizar((e) => ({
+      ...e,
+      chatGerente: resumo ? [{ role: "user", content: [{ type: "text", text: `${PREFIXO_RESUMO_ANTERIOR}\n${resumo}` }] }] : [],
+    }));
+  }
+
   return (
     <>
       <ChatClaudeView
         mensagens={store.estado.chatGerente}
-        ocupado={ocupado}
-        etapa={pedido ? "Esperando você aprovar a referência..." : etapa}
+        ocupado={ocupado || preparando}
+        etapa={preparando ? "Resumindo a conversa para começar uma nova..." : pedido ? "Esperando você aprovar a referência..." : etapa}
         erro={erro}
         permitirAnexos
         anexosIniciais={anexosIniciais}
         fila={fila}
         aoTirarDaFila={tirarDaFila}
-        aoNovaConversa={() => {
-          if (!confirm("Começar uma conversa nova com o gerente? O perfil, o guia da marca, as mídias, as aprovações e o calendário continuam valendo.")) return;
-          store.atualizar((e) => ({ ...e, chatGerente: [] }));
-        }}
+        aoNovaConversa={novaConversa}
         placeholder="Dê a ideia, peça o planejamento ou anexe fotos e vídeos no + (Enter envia)"
         aoEnviar={enviar}
         boasVindas={
