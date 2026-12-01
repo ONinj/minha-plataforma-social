@@ -732,3 +732,9 @@ html:has(.vendas) { scroll-behavior: smooth; }
 .etapas-resumo > svg:last-child { opacity: .6; transition: transform .2s; }
 .etapas-resumo.aberto > svg:last-child { transform: rotate(180deg); }
 .etapas-lista { display: flex; flex-direction: column; gap: 8px; padding-left: 12px; border-left: 2px solid var(--borda); margin-left: 6px; animation: aparecer .15s; }
+
+/* Fila de mensagens do gerente */
+.fila-chat { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 4px; }
+.fila-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px dashed var(--borda, rgba(255,255,255,.15)); border-radius: 12px; font-size: 14px; color: var(--texto-2); }
+.fila-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aba .girando.peq { width: 12px; height: 12px; border-width: 2px; margin-left: auto; }

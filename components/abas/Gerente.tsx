@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { rodarGerente } from "@/lib/gerente";
+import { useEffect } from "react";
+import { pedirAoGerente, tirarDaFila, useTarefaGerente } from "@/lib/tarefaGerente";
 import { useStore } from "@/lib/store";
-import type { Midia } from "@/lib/tipos";
 import ChatClaudeView from "../ChatClaudeView";
 import Icone from "../Icone";
 import { CartaoMidia } from "../MidiaView";
@@ -15,8 +14,6 @@ const SUGESTOES = [
   "Escreva 5 legendas para posts desta semana, com chamadas diferentes.",
   "Me faça as perguntas que faltam para você conhecer bem este perfil.",
 ];
-
-type PedidoReferencia = { midias: Midia[]; motivo: string; responder: (ok: boolean) => void };
 
 export default function Gerente({
   pendente,
@@ -30,10 +27,8 @@ export default function Gerente({
   aoConsumirAnexos: () => void;
 }) {
   const store = useStore();
-  const [ocupado, setOcupado] = useState(false);
-  const [etapa, setEtapa] = useState<string>();
-  const [erro, setErro] = useState<string>();
-  const [pedido, setPedido] = useState<PedidoReferencia | null>(null);
+  // O trabalho continua mesmo com a Central fechada; aqui só mostramos o andamento.
+  const { ocupado, etapa, erro, pedido, fila } = useTarefaGerente();
 
   // Os anexos vindos da aba Mídias já foram para a caixa de envio; limpa o pedido.
   useEffect(() => {
@@ -41,50 +36,17 @@ export default function Gerente({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anexosIniciais]);
 
-  // Mensagens vindas da aba Aprovações (ajustes, produzir planejamento).
+  // Mensagens vindas da aba Aprovações (ajustes, produzir planejamento). Se ele estiver ocupado, entram na fila.
   useEffect(() => {
-    if (pendente && !ocupado) {
+    if (pendente) {
       aoConsumir();
       enviar(pendente, []);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendente]);
 
-  async function enviar(texto: string, anexos: string[]) {
-    setErro(undefined);
-    setOcupado(true);
-    store.definirOcupado(true);
-    try {
-      const fim = await rodarGerente(
-        store,
-        texto || "(enviei estes arquivos)",
-        anexos,
-        {
-          confirmar: async (msg) => window.confirm(msg),
-          aprovarReferencias: (midias, motivo) =>
-            new Promise<boolean>((resolve) =>
-              setPedido({
-                midias,
-                motivo,
-                responder: (ok) => {
-                  setPedido(null);
-                  resolve(ok);
-                },
-              }),
-            ),
-        },
-        setEtapa,
-      );
-      if (fim === "refusal") setErro("O Claude recusou este pedido. Tente reformular.");
-      if (fim === "max_tokens") setErro("A resposta ficou longa demais e foi cortada. Peça para ele continuar.");
-      if (fim === "limite") setErro("O gerente fez muitas etapas seguidas e parou por segurança. Peça para continuar.");
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
-    } finally {
-      setOcupado(false);
-      store.definirOcupado(false);
-      setEtapa(undefined);
-    }
+  function enviar(texto: string, anexos: string[]) {
+    pedirAoGerente(store, texto, anexos);
   }
 
   return (
@@ -96,6 +58,8 @@ export default function Gerente({
         erro={erro}
         permitirAnexos
         anexosIniciais={anexosIniciais}
+        fila={fila}
+        aoTirarDaFila={tirarDaFila}
         aoNovaConversa={() => {
           if (!confirm("Começar uma conversa nova com o gerente? O perfil, o guia da marca, as mídias, as aprovações e o calendário continuam valendo.")) return;
           store.atualizar((e) => ({ ...e, chatGerente: [] }));

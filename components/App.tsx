@@ -7,6 +7,7 @@ import { formatarCreditos } from "@/lib/custo";
 import { atualizarConexoes, sincronizarPublicacoes } from "@/lib/instagram";
 import { sincronizarDecisoes } from "@/lib/aprovacaoCliente";
 import { useIntervalo } from "@/lib/intervalo";
+import { registrarStoreDoGerente, useTarefaGerente } from "@/lib/tarefaGerente";
 import { MODO_NUVEM, api, eventosNuvem, pediuNovaSenha } from "@/lib/nuvem";
 import { brl } from "@/lib/util";
 import Admin from "./abas/Admin";
@@ -109,6 +110,9 @@ function Plataforma() {
 
   // Acompanha os vídeos em produção (de todos os perfis) a cada 5 segundos.
   const storeRef = useRef(store);
+  // O gerente trabalha fora da tela da Central: sempre com a versão mais nova dos dados.
+  const gerente = useTarefaGerente();
+  useEffect(() => registrarStoreDoGerente(store));
   storeRef.current = store;
   const gerando = conta.marcas.some((m) => m.midias.some((x) => x.status === "gerando"));
   // Vídeos em produção: confere a cada 5 s (com a aba escondida, a cada 20 s, para o título da aba avisar).
@@ -244,6 +248,8 @@ function Plataforma() {
               <button key={a.id} className={`aba ${aba === a.id ? "ativa" : ""}`} onClick={() => ir(a.id)}>
                 <Icone nome={a.icone} />
                 {a.nome}
+                {a.id === "central" && aba !== "central" && gerente.pedido && <span className="contador" title="O gerente precisa da sua aprovação">!</span>}
+                {a.id === "central" && aba !== "central" && gerente.ocupado && !gerente.pedido && <span className="girando peq" title={gerente.etapa ?? "O gerente está trabalhando"} />}
                 {a.id === "aprovacoes" && pendentes > 0 && <span className="contador">{pendentes}</span>}
                 {a.id === "suporte" && suporteNovas > 0 && <span className="contador">{suporteNovas}</span>}
                 {travada(a.id) ? (

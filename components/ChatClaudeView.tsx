@@ -197,6 +197,8 @@ export default function ChatClaudeView({
   permitirAnexos = false,
   anexosIniciais,
   aoNovaConversa,
+  fila,
+  aoTirarDaFila,
 }: {
   mensagens: MensagemClaude[];
   ocupado: boolean;
@@ -209,7 +211,12 @@ export default function ChatClaudeView({
   anexosIniciais?: string[];
   /** Começa uma conversa do zero (mais barato que continuar uma conversa muito longa). */
   aoNovaConversa?: () => void;
+  /** Com fila: dá para escrever e anexar enquanto ele trabalha; a mensagem vai quando ele terminar. */
+  fila?: { id: string; texto: string; anexos: string[] }[];
+  aoTirarDaFila?: (id: string) => void;
 }) {
+  const aceitaFila = !!fila;
+  const travado = ocupado && !aceitaFila;
   const [texto, setTexto] = useState("");
   const [anexos, setAnexos] = useState<string[]>([]);
   const [seletor, setSeletor] = useState(false);
@@ -238,7 +245,7 @@ export default function ChatClaudeView({
 
   function enviar(textoFalado?: string) {
     const t = (textoFalado ?? texto).trim();
-    if ((!t && !anexos.length) || ocupado) return;
+    if ((!t && !anexos.length) || travado) return;
     setTexto("");
     setAnexos([]);
     aoEnviar(t, anexos);
@@ -276,6 +283,21 @@ export default function ChatClaudeView({
         {erro && <div className="erro-msg">{erro}</div>}
         <div ref={fim} />
       </div>
+      {!!fila?.length && (
+        <div className="fila-chat">
+          <span className="ajuda">Na fila: vai assim que o gerente terminar o trabalho atual</span>
+          {fila.map((f) => (
+            <div key={f.id} className="fila-item">
+              <span>{f.texto || "(arquivos)"}{f.anexos.length > 0 && ` · ${f.anexos.length} anexo${f.anexos.length > 1 ? "s" : ""}`}</span>
+              {aoTirarDaFila && (
+                <button className="botao-icone" onClick={() => aoTirarDaFila(f.id)} aria-label="Tirar da fila" title="Tirar da fila">
+                  <Icone nome="x" tamanho={14} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {anexos.length > 0 && (
         <div className="anexos">
           {anexos.map((id) => (
@@ -297,7 +319,7 @@ export default function ChatClaudeView({
       <div className="composer">
         <div className="entrada">
           {permitirAnexos && (
-            <button className="entrada-icone" onClick={() => setSeletor(true)} title="Anexar fotos ou vídeos (ou cole/arraste aqui)" aria-label="Anexar fotos ou vídeos" disabled={ocupado}>
+            <button className="entrada-icone" onClick={() => setSeletor(true)} title="Anexar fotos ou vídeos (ou cole/arraste aqui)" aria-label="Anexar fotos ou vídeos" disabled={travado}>
               <Icone nome="mais" tamanho={20} />
             </button>
           )}
@@ -319,11 +341,11 @@ export default function ChatClaudeView({
               }
             }}
           />
-          <button className="entrada-icone entrada-enviar" onClick={() => enviar()} disabled={ocupado || (!texto.trim() && !anexos.length)} aria-label="Enviar" title="Enviar (Enter)">
+          <button className="entrada-icone entrada-enviar" onClick={() => enviar()} disabled={travado || (!texto.trim() && !anexos.length)} aria-label={ocupado ? "Colocar na fila" : "Enviar"} title={ocupado ? "Ele termina o que está fazendo e depois faz isto" : "Enviar (Enter)"}>
             <Icone nome="enviar" tamanho={17} />
           </button>
           <Microfone
-            desativado={ocupado}
+            desativado={travado}
             aoParcial={(fala) => {
               if (baseFala.current === null) baseFala.current = texto;
               setTexto(juntar(baseFala.current, fala));
