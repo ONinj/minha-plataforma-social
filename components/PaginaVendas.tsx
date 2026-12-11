@@ -25,8 +25,8 @@ const PASSOS = [
 
 const FUNCOES = [
   { icone: "central", titulo: "Gerente de marketing com IA", texto: "Conversa como um profissional: faz as perguntas certas, monta o planejamento do mês e entrega cada peça pronta." },
-  { icone: "imagem", titulo: "Imagens com o Nano Banana", texto: "Posts, stories e carrosséis nas cores da marca, criados do zero ou a partir das fotos reais do cliente." },
-  { icone: "video", titulo: "Vídeos com Veo e Seedance", texto: "Reels curtos a partir de texto, de uma foto do produto ou de um vídeo de referência." },
+  { icone: "imagem", titulo: "Imagens com as melhores IAs", texto: "Nano Banana 3, MAI-Image e GPT Image. Posts, stories e carrosséis nas cores da marca, criados do zero ou a partir das fotos reais do cliente." },
+  { icone: "video", titulo: "Vídeos com IA de ponta", texto: "MiniMax H3, MAGI-2, Wan 3.0 e Seedance 2.5: reels a partir de texto, de uma foto do produto ou de um vídeo de referência." },
   { icone: "aprovar", titulo: "Aprovações sem bagunça", texto: "Aprove, peça ajuste (volta direto para o gerente) ou reprove. Nada sai sem o seu ok." },
   { icone: "calendario", titulo: "Calendário e publicação automática", texto: "Veja o mês inteiro e deixe os posts saírem sozinhos no Instagram na data marcada.", publicacao: true },
   { icone: "perfis", titulo: "Vários clientes num lugar só", texto: "Cada perfil com a própria marca, conversas, mídias, aprovações e calendário. Troque com um clique." },
@@ -42,7 +42,7 @@ const TELAS = [
   { img: "/vendas/perfil-marca.jpg", titulo: "Perfil da marca", texto: "A IA aprende o jeito de cada cliente." },
 ];
 
-const FAIXA = ["Claude", "Nano Banana", "Veo 3.1", "Seedance", "Legendas automáticas", "Editor de vídeo", "Aprovação por link", "Calendário", "Equipe", "Postar em um toque"];
+const FAIXA = ["Claude", "Nano Banana 3", "MiniMax H3", "MAGI-2", "Wan 3.0", "Seedance 2.5", "Legendas automáticas", "Editor de vídeo", "Aprovação por link", "Calendário", "Equipe", "Postar em um toque"];
 
 const PUBLICOS = [
   { titulo: "Social medias", texto: "Atenda mais clientes sem perder qualidade: o gerente faz o trabalho pesado e você aprova.", icone: "perfis" },

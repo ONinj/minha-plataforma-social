@@ -1,6 +1,7 @@
 "use client";
 
 import { api, definirContaAtual, enviarArquivo, idContaAtual } from "./nuvem";
+import { IMAGEM_PADRAO, PRECO_PADRAO, SEEDANCE_PADRAO, VIDEO_PADRAO, iaVideo } from "./catalogoIA";
 import { CONFIG_PADRAO, CORES, type Configuracoes, type Conta, type Marca, type Raiz } from "./tipos";
 
 /** Resposta de /api/conta (modo nuvem). */
@@ -45,6 +46,7 @@ export type InfoNuvem = {
     veo_por_segundo: Record<string, number>;
     segundos_veo: number;
     seedance_por_segundo: Record<string, number>;
+    seedance_flash_por_segundo?: Record<string, number>;
     segundos_seedance: number;
     margem_seguranca?: number;
   };
@@ -79,17 +81,23 @@ export function configDoPlano(info: InfoNuvem): Configuracoes {
   const c: Configuracoes = { ...CONFIG_PADRAO, ...info.conta.preferencias, chaveAnthropic: "", chaveFal: "", cambio: info.cambio };
   const r = info.recursos;
   if (!r.claude.includes(c.modeloClaude)) c.modeloClaude = r.claude.find((m) => m.includes("sonnet")) ?? r.claude[0];
-  if (!r.imagem.includes(c.modeloImagemFal)) c.modeloImagemFal = r.imagem[0];
-  if (!r.veo.includes(c.modeloVeoFal)) c.modeloVeoFal = r.veo.find((m) => m.includes("fast")) ?? r.veo[0];
+  // IA fora do plano (ou que saiu de linha): passa para a recomendada do plano.
+  if (!r.imagem.includes(c.modeloImagemFal)) c.modeloImagemFal = r.imagem.includes(IMAGEM_PADRAO) ? IMAGEM_PADRAO : r.imagem[0];
+  if (!r.veo.includes(c.modeloVeoFal)) c.modeloVeoFal = r.veo.includes(VIDEO_PADRAO) ? VIDEO_PADRAO : r.veo[0];
+  if (!iaVideo(c.prefixoSeedance) || iaVideo(c.prefixoSeedance)?.grupo !== "seedance") c.prefixoSeedance = SEEDANCE_PADRAO;
   const ordem = ["low", "medium", "high", "xhigh", "max"];
   if (ordem.indexOf(c.esforcoGerente) > ordem.indexOf(r.esforco_max)) c.esforcoGerente = r.esforco_max as Configuracoes["esforcoGerente"];
   // Preços (em dólar) usados nas estimativas mostradas antes de gerar.
-  c.precoImagem = info.precos.imagem[c.modeloImagemFal] ?? c.precoImagem;
-  c.precoVeoSegundo = info.precos.veo_por_segundo[c.modeloVeoFal] ?? c.precoVeoSegundo;
+  c.precoImagem = info.precos.imagem[c.modeloImagemFal] ?? PRECO_PADRAO.imagem[c.modeloImagemFal] ?? c.precoImagem;
+  c.precoVeoSegundo = info.precos.veo_por_segundo[c.modeloVeoFal] ?? PRECO_PADRAO.veo_por_segundo[c.modeloVeoFal] ?? c.precoVeoSegundo;
   c.segundosVeo = info.precos.segundos_veo;
   if (r.seedance_resolucoes?.length && !r.seedance_resolucoes.includes(c.resolucaoSeedance))
     c.resolucaoSeedance = r.seedance_resolucoes.includes("720p") ? "720p" : r.seedance_resolucoes[0];
-  c.precoSeedanceSegundo = info.precos.seedance_por_segundo[c.resolucaoSeedance] ?? c.precoSeedanceSegundo;
+  if (c.prefixoSeedance.endsWith("/flash") && c.resolucaoSeedance === "1080p") c.resolucaoSeedance = "720p"; // o Flash vai até 720p
+  const tabelaSeedance = c.prefixoSeedance.endsWith("/flash")
+    ? { ...PRECO_PADRAO.seedance_flash_por_segundo, ...(info.precos.seedance_flash_por_segundo ?? {}) }
+    : info.precos.seedance_por_segundo;
+  c.precoSeedanceSegundo = tabelaSeedance[c.resolucaoSeedance] ?? c.precoSeedanceSegundo;
   c.segundosSeedance = info.precos.segundos_seedance;
   return c;
 }

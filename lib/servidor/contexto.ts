@@ -95,6 +95,8 @@ export type Precos = {
   veo_por_segundo: Record<string, number>;
   segundos_veo: number;
   seedance_por_segundo: Record<string, number>;
+  /** Seedance 2.5 Flash (US$ por segundo por resolução). Sem isto, usa os preços de lib/catalogoIA. */
+  seedance_flash_por_segundo?: Record<string, number>;
   segundos_seedance: number;
   seedance_referencia_fator: number;
   whisper_por_minuto: number;

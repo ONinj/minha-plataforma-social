@@ -1,3 +1,4 @@
+import { PRECO_PADRAO, iaImagem, pedidoDeImagem } from "@/lib/catalogoIA";
 import { clienteFal, enviarImagemFal, mensagemErroFal } from "@/lib/fal";
 import {
   MODO_NUVEM,
@@ -15,7 +16,7 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 type Corpo = {
-  modelo: string; // ex.: "fal-ai/nano-banana-2"
+  modelo: string; // id do catálogo (lib/catalogoIA), ex.: "google/nano-banana-3"
   prompt: string;
   proporcao?: string;
   referencias?: { mimeType: string; base64: string }[];
@@ -28,27 +29,23 @@ export async function POST(req: Request) {
     const c = (await req.json()) as Corpo;
     let custo = 0;
     let usd = 0;
+    if (!iaImagem(c.modelo)) return Response.json({ error: "IA de imagem desconhecida." }, { status: 400 });
     if (MODO_NUVEM) {
       ctx = await contexto(req);
       exigirRecurso(ctx.recursos.imagem.includes(c.modelo), "Este modelo de imagem não está no seu plano.");
-      usd = ctx.precos.imagem[c.modelo] ?? 0.15;
+      usd = ctx.precos.imagem[c.modelo] ?? PRECO_PADRAO.imagem[c.modelo] ?? 0.15;
       custo = usdParaCreditos(ctx, usd);
     }
     const fal = clienteFal(req);
     if (!fal) return Response.json({ error: "Chave do fal.ai não configurada." }, { status: 400 });
     if ((c.referencias?.length ?? 0) > 8) return Response.json({ error: "Use no máximo 8 imagens de referência." }, { status: 400 });
     // Reserva o valor da imagem ANTES de gerar (pedidos ao mesmo tempo não usam o mesmo saldo).
-    const reserva = ctx ? await reservar(ctx, { max: custo, minimo: custo, descricao: `Imagem · ${c.modelo.split("/").pop()}` }) : null;
+    const reserva = ctx ? await reservar(ctx, { max: custo, minimo: custo, descricao: `Imagem · ${iaImagem(c.modelo)?.nome ?? c.modelo}` }) : null;
     try {
 
-    const input: Record<string, unknown> = { prompt: c.prompt, num_images: 1, output_format: "png" };
-    if (c.proporcao) input.aspect_ratio = c.proporcao;
-
-    let endpoint = c.modelo;
-    if (c.referencias?.length) {
-      endpoint = `${c.modelo}/edit`;
-      input.image_urls = await Promise.all(c.referencias.map((r) => enviarImagemFal(fal, r)));
-    }
+    // Cada IA tem seus campos (proporção ou tamanho, quantidade...): o catálogo monta o pedido certo.
+    const urlsReferencia = c.referencias?.length ? await Promise.all(c.referencias.map((r) => enviarImagemFal(fal, r))) : undefined;
+    const { endpoint, input } = pedidoDeImagem(c.modelo, { prompt: c.prompt, proporcao: c.proporcao, urlsReferencia })!;
 
     const resultado = await fal.subscribe(endpoint, { input });
     const dados = resultado.data as { images?: { url: string; content_type?: string }[]; description?: string };

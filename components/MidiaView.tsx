@@ -7,7 +7,7 @@ import { baixarArquivo } from "@/lib/util";
 
 const NOMES_ORIGEM: Record<Midia["origem"], string> = {
   gemini: "Imagem IA",
-  veo: "Veo",
+  veo: "Vídeo IA",
   seedance: "Seedance",
   upload: "Enviado por você",
 };
@@ -130,7 +130,7 @@ export function ProducaoAoVivo({ midia, grande = false }: { midia: Midia; grande
   );
 }
 
-/** Cartão grande de um vídeo sendo produzido (abas Veo e Seedance). */
+/** Cartão grande de um vídeo sendo produzido (abas Vídeo e Seedance). */
 export function CartaoProducao({ midia }: { midia: Midia }) {
   const nome = NOMES_ORIGEM[midia.origem];
   return (

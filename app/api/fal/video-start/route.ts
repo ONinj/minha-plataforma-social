@@ -1,3 +1,4 @@
+import { PRECO_PADRAO, VIDEOS, iaVideo, pedidoDeVideo, segundosCobrados } from "@/lib/catalogoIA";
 import { clienteFal, enviarImagemFal, mensagemErroFal, statusErroFal } from "@/lib/fal";
 import { conferirCaminho, duracaoDoVideo, linkDeLeitura } from "@/lib/servidor/arquivos";
 import {
@@ -13,11 +14,12 @@ import {
   type Contexto,
 } from "@/lib/servidor/contexto";
 
-/** Modelos do Seedance que a plataforma aceita (o navegador não escolhe outro modelo do fal.ai). */
-const MODELOS_SEEDANCE = ["bytedance/seedance-2.5"];
+/** Só IAs do catálogo (o navegador não escolhe outro modelo do fal.ai). */
+const MODELOS_SEEDANCE = VIDEOS.filter((v) => v.grupo === "seedance").map((v) => v.id);
 const RESOLUCOES = ["480p", "720p", "1080p"];
 const PROPORCOES = ["9:16", "16:9", "1:1", "4:5", "3:4", "4:3", "21:9", "auto"];
-const DURACOES_VEO = ["4s", "6s", "8s"];
+/** "8s", "8" ou 8 → 8. */
+const segundosDe = (d: unknown) => (d == null || d === "" ? undefined : Math.round(parseFloat(String(d))) || undefined);
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -41,8 +43,13 @@ type Corpo = {
 /** Custo estimado do vídeo em dólares (cobrado ao enviar; devolvido se falhar). */
 function custoVideo(ctx: Contexto, c: Corpo): number {
   const p = ctx.precos;
-  if (c.familia === "veo") return (p.veo_por_segundo[c.modelo] ?? 0.4) * p.segundos_veo;
-  const porSeg = p.seedance_por_segundo[c.resolucao ?? "720p"] ?? 0.47;
+  if (c.familia === "veo") {
+    const porSeg = p.veo_por_segundo[c.modelo] ?? PRECO_PADRAO.veo_por_segundo[c.modelo] ?? 0.4;
+    return porSeg * segundosCobrados(c.modelo, segundosDe(c.duracao) ?? p.segundos_veo);
+  }
+  const flash = c.modelo.endsWith("/flash");
+  const tabela = flash ? { ...PRECO_PADRAO.seedance_flash_por_segundo, ...(p.seedance_flash_por_segundo ?? {}) } : p.seedance_por_segundo;
+  const porSeg = tabela[c.resolucao ?? "720p"] ?? (flash ? 0.31 : 0.47);
   const seg = Number(c.duracao) || p.segundos_seedance;
   const ref = c.videoReferenciaCaminho ? (c.segundosReferencia ?? 15) * porSeg * p.seedance_referencia_fator : 0;
   return porSeg * seg + ref;
@@ -61,11 +68,17 @@ export async function POST(req: Request) {
       if (c.familia === "seedance") {
         if (!MODELOS_SEEDANCE.includes(c.modelo)) c.modelo = MODELOS_SEEDANCE[0];
         if (!RESOLUCOES.includes(c.resolucao ?? "")) c.resolucao = "720p";
-        const d = Math.round(Number(c.duracao));
-        c.duracao = d >= 3 && d <= 12 ? String(d) : undefined;
-      } else if (c.duracao && !DURACOES_VEO.includes(c.duracao)) c.duracao = undefined;
+        if (c.modelo.endsWith("/flash") && c.resolucao === "1080p") c.resolucao = "720p"; // o Flash vai até 720p
+        const d = segundosDe(c.duracao);
+        c.duracao = d && d >= 3 && d <= 12 ? String(d) : undefined;
+      } else {
+        const ia = iaVideo(c.modelo);
+        if (!ia || ia.grupo !== "rapido") throw new ErroHttp(400, "IA de vídeo desconhecida.");
+        const d = segundosDe(c.duracao);
+        c.duracao = d ? String(segundosCobrados(c.modelo, d)) : undefined;
+      }
       if (c.proporcao && !PROPORCOES.includes(c.proporcao)) c.proporcao = undefined;
-      if (c.familia === "veo") exigirRecurso(ctx.recursos.veo.includes(c.modelo), "Este modelo do Veo não está no seu plano.");
+      if (c.familia === "veo") exigirRecurso(ctx.recursos.veo.includes(c.modelo), `O ${iaVideo(c.modelo)?.nome ?? "modelo de vídeo"} não está no seu plano.`);
       else {
         exigirRecurso(ctx.recursos.seedance, "O Seedance não está no seu plano.");
         const res = ctx.recursos.seedance_resolucoes;
@@ -86,31 +99,33 @@ export async function POST(req: Request) {
 
     // Reserva o valor do vídeo ANTES de enviar (pedidos ao mesmo tempo não usam o mesmo saldo).
     const creditos = ctx ? usdParaCreditos(ctx, usd) : 0;
-    const nome = c.familia === "veo" ? "Vídeo Veo" : "Vídeo Seedance";
+    const nome = `Vídeo ${iaVideo(c.modelo)?.nome ?? (c.familia === "veo" ? "Veo" : "Seedance")}`;
     const reserva = ctx ? await reservar(ctx, { max: creditos, minimo: creditos, descricao: `${nome}${c.titulo ? ` · ${c.titulo}` : ""}` }) : null;
 
     let requestId: string;
     let endpoint: string;
     try {
-    const input: Record<string, unknown> = { prompt: c.prompt };
-    if (c.resolucao) input.resolution = c.resolucao;
-    if (c.duracao) input.duration = c.duracao;
-
+    let input: Record<string, unknown>;
     const referencia = c.videoReferenciaCaminho ? await linkDeLeitura(c.videoReferenciaCaminho, 6 * 3600) : c.videoReferenciaUrl;
-    if (referencia) {
+    if (referencia && c.familia === "seedance") {
       // Seedance "reference-to-video": anima a partir de um vídeo (e opcionalmente uma imagem).
       endpoint = `${c.modelo}/reference-to-video`;
-      input.video_urls = [referencia];
+      input = { prompt: c.prompt, video_urls: [referencia] };
+      if (c.resolucao) input.resolution = c.resolucao;
+      if (c.duracao) input.duration = c.duracao;
       if (c.imagem) input.image_urls = [await enviarImagemFal(fal, c.imagem)];
       if (c.proporcao) input.aspect_ratio = c.proporcao;
-    } else if (c.imagem) {
-      endpoint = `${c.modelo}/image-to-video`;
-      input.image_url = await enviarImagemFal(fal, c.imagem);
-      // No Seedance com imagem a proporção segue a da imagem.
-      if (c.familia === "veo" && c.proporcao) input.aspect_ratio = c.proporcao;
     } else {
-      endpoint = c.familia === "seedance" ? `${c.modelo}/text-to-video` : c.modelo;
-      if (c.proporcao) input.aspect_ratio = c.proporcao;
+      const imagemUrl = c.imagem ? await enviarImagemFal(fal, c.imagem) : undefined;
+      const pedido = pedidoDeVideo(c.modelo, {
+        prompt: c.prompt,
+        imagemUrl,
+        proporcao: c.proporcao,
+        segundos: segundosDe(c.duracao),
+        resolucao: c.familia === "seedance" ? c.resolucao : undefined,
+      });
+      if (!pedido) throw new ErroHttp(400, "IA de vídeo desconhecida.");
+      ({ endpoint, input } = pedido);
     }
 
       try {

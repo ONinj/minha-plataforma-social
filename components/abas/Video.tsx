@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { nomeIA } from "@/lib/catalogoIA";
 import { custoEstimadoVideo, iniciarVideo } from "@/lib/servicos";
 import { useStore } from "@/lib/store";
 import { textoCusto } from "@/lib/custo";
@@ -12,7 +13,7 @@ import SeletorMidias from "../SeletorMidias";
 export default function Video({ provedor }: { provedor: "veo" | "seedance" }) {
   const store = useStore();
   const { estado } = store;
-  const nome = provedor === "veo" ? "Veo" : "Seedance";
+  const nome = nomeIA(provedor === "veo" ? estado.config.modeloVeoFal : estado.config.prefixoSeedance);
   const [titulo, setTitulo] = useState("");
   const [prompt, setPrompt] = useState("");
   const [proporcao, setProporcao] = useState("9:16");
@@ -72,7 +73,7 @@ export default function Video({ provedor }: { provedor: "veo" | "seedance" }) {
         <h3>Novo vídeo no {nome}</h3>
         <p className="ajuda">
           {provedor === "veo"
-            ? "Vídeos curtos (até 8 s) com áudio. É o mais barato: use como padrão."
+            ? "Vídeos curtos com áudio. É o mais barato: use como padrão. A IA usada é escolhida em Configurações."
             : "Mais caro, ótimo para cenas cinematográficas e pessoas realistas. Com imagem inicial, a proporção segue a da imagem."}{" "}
           O vídeo leva alguns minutos e aparece abaixo quando ficar pronto.
         </p>
@@ -100,12 +101,10 @@ export default function Video({ provedor }: { provedor: "veo" | "seedance" }) {
               <option value="16:9">16:9 (horizontal)</option>
             </select>
           </div>
-          {provedor === "seedance" && (
-            <div>
-              <label>Duração (segundos, opcional)</label>
-              <input type="text" value={duracao} onChange={(e) => setDuracao(e.target.value)} placeholder="ex.: 5" style={{ width: 140 }} />
-            </div>
-          )}
+          <div>
+            <label>Duração (segundos, opcional)</label>
+            <input type="text" value={duracao} onChange={(e) => setDuracao(e.target.value)} placeholder={provedor === "seedance" ? "ex.: 5" : "ex.: 8 (até 10)"} style={{ width: 140 }} />
+          </div>
           <div>
             <label>Imagem inicial (opcional)</label>
             <div className="linha">

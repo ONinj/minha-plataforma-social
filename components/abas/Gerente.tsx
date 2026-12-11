@@ -103,7 +103,7 @@ export default function Gerente({
               O que vamos criar para <span className="gradiente-texto">{store.marca.nome}</span>?
             </h2>
             <p className="ajuda">
-              Fale com o gerente. Ele planeja, escreve os prompts, cria as imagens (Nano Banana 2) e os vídeos (Veo e
+              Fale com o gerente. Ele planeja, escreve os prompts, cria as imagens (Nano Banana 3 e outras) e os vídeos (MiniMax H3, MAGI-2, Wan 3.0 e
               Seedance), revisa tudo e coloca em <b>Aprovações</b>. Anexe, cole ou arraste fotos e vídeos reais, como a
               foto de um produto para animar.
             </p>

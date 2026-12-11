@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { chamarClaude } from "@/lib/servicos";
 import { useStore } from "@/lib/store";
+import { IMAGENS, PRECO_PADRAO, VIDEOS } from "@/lib/catalogoIA";
+import { textoCusto } from "@/lib/custo";
 import type { Configuracoes as Config } from "@/lib/tipos";
 import { MODO_NUVEM } from "@/lib/nuvem";
 import Icone from "../Icone";
@@ -25,6 +27,8 @@ export default function Configuracoes() {
     );
   };
   const c = conta.config;
+  // Preço aproximado em créditos (modo nuvem) ou reais, ao lado de cada IA.
+  const preco = (usd: number | undefined, sufixo: string) => (usd ? ` (~${textoCusto(usd, c.cambio)}${sufixo})` : "");
   const [mensagem, setMensagem] = useState<string>();
   const [erro, setErro] = useState<string>();
   const [mostrar, setMostrar] = useState(false);
@@ -129,23 +133,29 @@ export default function Configuracoes() {
           <div className="campo">
             <label>Imagens</label>
             <select value={c.modeloImagemFal} onChange={(e) => mudar("modeloImagemFal", e.target.value)}>
-              {op("imagem", "fal-ai/nano-banana-2", "Nano Banana 2 (recomendado)")}
-              {op("imagem", "fal-ai/nano-banana-pro", "Nano Banana Pro (melhor, mais caro)")}
-              {op("imagem", "fal-ai/nano-banana", "Nano Banana (mais barato)")}
+              {IMAGENS.filter((m) => !m.antiga || m.id === c.modeloImagemFal).map((m) =>
+                op("imagem", m.id, `${m.nome} — ${m.descricao}${preco(store.nuvem?.precos.imagem[m.id] ?? PRECO_PADRAO.imagem[m.id], " por imagem")}`),
+              )}
             </select>
           </div>
           <div className="campo">
-            <label>Veo</label>
+            <label>Vídeos (aba Vídeo)</label>
             <select value={c.modeloVeoFal} onChange={(e) => mudar("modeloVeoFal", e.target.value)}>
-              {op("veo", "fal-ai/veo3.1/fast", "Veo 3.1 Fast (recomendado)")}
-              {op("veo", "fal-ai/veo3.1/lite", "Veo 3.1 Lite (mais barato)")}
-              {op("veo", "fal-ai/veo3.1", "Veo 3.1 (melhor, mais caro)")}
+              {VIDEOS.filter((m) => m.grupo === "rapido" && (!m.antiga || m.id === c.modeloVeoFal)).map((m) =>
+                op("veo", m.id, `${m.nome} — ${m.descricao}${preco((store.nuvem?.precos.veo_por_segundo[m.id] ?? PRECO_PADRAO.veo_por_segundo[m.id] ?? 0) * m.duracoes.padrao, ` por vídeo de ${m.duracoes.padrao}s`)}`),
+              )}
             </select>
           </div>
-          {!MODO_NUVEM && <div className="campo">
-            <label>Seedance (endereço no fal.ai)</label>
-            <input type="text" value={c.prefixoSeedance} onChange={(e) => mudar("prefixoSeedance", e.target.value)} />
-          </div>}
+          <div className="campo">
+            <label>Seedance</label>
+            <select value={c.prefixoSeedance} onChange={(e) => mudar("prefixoSeedance", e.target.value)}>
+              {VIDEOS.filter((m) => m.grupo === "seedance").map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nome} — {m.descricao}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="campo">
             <label>Resolução do Seedance</label>
             <select value={c.resolucaoSeedance} onChange={(e) => mudar("resolucaoSeedance", e.target.value)}>
@@ -156,6 +166,8 @@ export default function Configuracoes() {
                   ["1080p", "1080p (mais caro)"],
                 ] as const
               ).map(([v, nome]) => {
+                const flash = c.prefixoSeedance.endsWith("/flash");
+                if (flash && v === "1080p") return null; // o Flash vai até 720p
                 const ok = !r?.seedance_resolucoes || r.seedance_resolucoes.includes(v);
                 return (
                   <option key={v} value={v} disabled={!ok}>

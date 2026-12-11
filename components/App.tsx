@@ -64,8 +64,8 @@ const SECOES: { titulo?: string; abas: Aba[] }[] = [
     abas: [
       { id: "central", nome: "Central do gerente", icone: "central", descricao: "O Claude coordena imagens e vídeos e entrega tudo para aprovar" },
       { id: "claude", nome: "Claude", icone: "chat", descricao: "Conversa direta: ideias, roteiros, legendas", cor: "var(--claude)" },
-      { id: "gemini", nome: "Imagens", icone: "imagem", descricao: "Nano Banana 2: cards, stories e referências", cor: "var(--gemini)" },
-      { id: "veo", nome: "Veo", icone: "video", descricao: "Vídeos curtos com o Veo 3.1", cor: "var(--veo)" },
+      { id: "gemini", nome: "Imagens", icone: "imagem", descricao: "Nano Banana 3, MAI-Image e GPT Image: cards, stories e referências", cor: "var(--gemini)" },
+      { id: "veo", nome: "Vídeo", icone: "video", descricao: "Vídeos curtos com MiniMax H3, MAGI-2 ou Wan 3.0", cor: "var(--veo)" },
       { id: "seedance", nome: "Seedance", icone: "filme", descricao: "Vídeos cinematográficos com o Seedance", cor: "var(--seedance)" },
       { id: "editor", nome: "Editor de vídeo", icone: "editar", descricao: "O Claude edita o seu vídeo gravado: corta, legenda e encaixa no planejamento" },
     ],
@@ -608,7 +608,7 @@ function Notificacoes({ ir }: { ir: (a: IdAba) => void }) {
               <span>
                 {m.titulo}
                 <span className="sub">
-                  gerando no {m.origem === "veo" ? "Veo" : "Seedance"} · {m.perfil}
+                  gerando {m.origem === "veo" ? "vídeo" : "no Seedance"} · {m.perfil}
                 </span>
               </span>
             </div>

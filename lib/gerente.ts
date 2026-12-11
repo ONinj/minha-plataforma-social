@@ -19,6 +19,7 @@ import {
 import { mensagemDePerfil, textoDoPerfil } from "./perfil";
 import { tabelaDeCreditos, textoCusto } from "./custo";
 import { desdeOResumo } from "./resumo";
+import { nomeIA } from "./catalogoIA";
 import { agendarNoInstagram, cancelarNoInstagram, resumoPublicacaoParaGerente } from "./instagram";
 import { agoraISO, novoId } from "./util";
 
@@ -95,12 +96,12 @@ export const FERRAMENTAS: Anthropic.Beta.BetaTool[] = [
   {
     name: "gerar_video",
     description:
-      "Inicia a geração de um vídeo no Veo ou no Seedance. O vídeo leva alguns minutos; a ferramenta devolve o id da mídia imediatamente para você incluir na aprovação.",
+      "Inicia a geração de um vídeo. provedor 'rapido' (padrão, mais barato) usa a IA de vídeo escolhida nas Configurações (MiniMax H3, MAGI-2 ou Wan 3.0); 'seedance' usa o Seedance (cinematográfico, aceita video_referencia). O vídeo leva alguns minutos; a ferramenta devolve o id da mídia imediatamente para você incluir na aprovação.",
     input_schema: {
       type: "object",
       properties: {
         titulo: { type: "string" },
-        provedor: { type: "string", enum: ["veo", "seedance"] },
+        provedor: { type: "string", enum: ["rapido", "seedance"] },
         prompt: {
           type: "string",
           description: "Primeira cena; ação em sequência com o tempo de cada parte; movimento de câmera; luz; som/áudio. Sem cores/estilo da marca e sem o que evitar (a plataforma acrescenta).",
@@ -275,7 +276,7 @@ async function executar(
         if (config.confirmarVideos) {
           const custo = textoCusto(custoEstimadoVideo(config, provedor), config.cambio);
           const aceito = await interacoes.confirmar(
-            `O gerente quer gerar um vídeo no ${provedor === "veo" ? "Veo" : "Seedance"}:\n\n"${String(entrada.titulo)}"\n\nCusto estimado: ${custo}. Autorizar?`,
+            `O gerente quer gerar um vídeo no ${nomeIA(provedor === "veo" ? config.modeloVeoFal : config.prefixoSeedance)}:\n\n"${String(entrada.titulo)}"\n\nCusto estimado: ${custo}. Autorizar?`,
           );
           if (!aceito) return erro("O usuário não autorizou a geração deste vídeo. Pergunte como ele prefere seguir.");
         }
@@ -556,7 +557,7 @@ function descreverEtapa(b: Anthropic.Beta.BetaToolUseBlock): string {
     case "gerar_imagem":
       return `Nano Banana criando: ${e.titulo ?? "imagem"}...`;
     case "gerar_video":
-      return `${e.provedor === "seedance" ? "Seedance" : "Veo"} recebendo o vídeo: ${e.titulo ?? ""}...`;
+      return `${e.provedor === "seedance" ? "Seedance" : "IA de vídeo"} recebendo o vídeo: ${e.titulo ?? ""}...`;
     case "enviar_para_aprovacao":
       return `Enviando para aprovação: ${e.titulo ?? ""}...`;
     case "ver_publicacao_automatica":

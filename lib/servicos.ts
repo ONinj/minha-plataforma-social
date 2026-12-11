@@ -157,7 +157,7 @@ export async function salvarImagensGemini(
   return criadas;
 }
 
-/** Gera uma imagem no fal.ai (Nano Banana 2) e salva na biblioteca. */
+/** Gera uma imagem no fal.ai (IA escolhida nas Configurações) e salva na biblioteca. */
 export async function gerarImagemFal(
   store: Store,
   params: { prompt: string; proporcao?: string; referencias?: string[]; titulo: string },
@@ -185,7 +185,7 @@ export async function gerarImagemFal(
 
 export const gerarImagem = gerarImagemFal;
 
-// ---------------- Vídeo (Veo e Seedance) ----------------
+// ---------------- Vídeo (aba Vídeo = grupo "rapido", e Seedance) ----------------
 
 export function custoEstimadoVideo(config: Configuracoes, provedor: "veo" | "seedance"): number {
   return provedor === "veo"
@@ -251,7 +251,7 @@ export async function iniciarVideo(
   if (params.provedor === "veo") {
     const r = await postJSON<{ endpoint: string; requestId: string }>(
       "/api/fal/video-start",
-      { familia: "veo", modelo: config.modeloVeoFal, prompt: params.prompt, titulo: params.titulo, imagem, proporcao: params.proporcao },
+      { familia: "veo", modelo: config.modeloVeoFal, prompt: params.prompt, titulo: params.titulo, imagem, proporcao: params.proporcao, duracao: params.duracao },
       hFal(config),
     );
     job = { provedor: "fal", endpoint: r.endpoint, requestId: r.requestId };

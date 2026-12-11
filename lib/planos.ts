@@ -1,4 +1,11 @@
+import { IMAGEM_PADRAO, PRECO_PADRAO, VIDEO_PADRAO, iaImagem, iaVideo, nomeIA } from "./catalogoIA";
 import type { InfoNuvem } from "./sincronia";
+
+/** "A, B e C" com os nomes das IAs. */
+function listaDeNomes(ids: string[]) {
+  const n = ids.map(nomeIA);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n.at(-1)}` : (n[0] ?? "—");
+}
 
 /** Funções dos planos usadas na tela de planos e na página de vendas. */
 type Recursos = InfoNuvem["recursos"];
@@ -10,8 +17,9 @@ const ESFORCO: Record<string, string> = { low: "Baixo", medium: "Médio", high: 
 export function estimativa(n: Precos, creditos: number) {
   const margem = Number((n.precos as { margem_seguranca?: number }).margem_seguranca ?? 1);
   const emCreditos = (usd: number) => (usd * n.cambio * margem) / 0.1;
-  const imagem = emCreditos(n.precos.imagem["fal-ai/nano-banana-2"] ?? 0.08);
-  const video = emCreditos((n.precos.veo_por_segundo["fal-ai/veo3.1/lite"] ?? 0.06) * n.precos.segundos_veo);
+  // Com as IAs recomendadas (as mais baratas de qualidade boa).
+  const imagem = emCreditos(n.precos.imagem[IMAGEM_PADRAO] ?? PRECO_PADRAO.imagem[IMAGEM_PADRAO]);
+  const video = emCreditos((n.precos.veo_por_segundo[VIDEO_PADRAO] ?? PRECO_PADRAO.veo_por_segundo[VIDEO_PADRAO]) * n.precos.segundos_veo);
   return `≈ ${Math.floor(creditos / imagem)} imagens ou ${Math.floor(creditos / video)} vídeos de ${n.precos.segundos_veo}s por mês`;
 }
 
@@ -23,12 +31,9 @@ export function beneficios(r: Recursos): { texto: string; tem: boolean }[] {
     { texto: `${r.max_perfis} perfi${r.max_perfis > 1 ? "s" : "l"} de clientes`, tem: true },
     { texto: r.claude.includes("claude-opus-5-5") ? "Gerente com Claude Opus e Sonnet" : "Gerente com Claude Sonnet", tem: true },
     { texto: `Capricho do gerente: até ${ESFORCO[r.esforco_max] ?? r.esforco_max}`, tem: true },
-    { texto: r.imagem.includes("fal-ai/nano-banana-pro") ? "Imagens Nano Banana 2 e Pro" : "Imagens Nano Banana 2", tem: true },
-    {
-      texto: r.veo.includes("fal-ai/veo3.1") ? "Veo 3.1 Lite, Fast e completo" : r.veo.includes("fal-ai/veo3.1/fast") ? "Veo 3.1 Lite e Fast" : "Veo 3.1 Lite",
-      tem: true,
-    },
-    { texto: r.seedance ? `Seedance até ${res?.length ? res[res.length - 1] : "1080p"}` : "Seedance", tem: !!r.seedance },
+    { texto: `Imagens: ${listaDeNomes(r.imagem.filter((m) => !iaImagem(m)?.antiga))}`, tem: true },
+    { texto: `Vídeos: ${listaDeNomes(r.veo.filter((m) => !iaVideo(m)?.antiga))}`, tem: true },
+    { texto: r.seedance ? `Seedance 2.5 e 2.5 Flash até ${res?.length ? res[res.length - 1] : "1080p"}` : "Seedance", tem: !!r.seedance },
     { texto: "Biblioteca de referências", tem: !!r.biblioteca },
     { texto: "Importar do Google Drive", tem: !!r.drive },
     { texto: "Postar no Instagram em um toque", tem: true },

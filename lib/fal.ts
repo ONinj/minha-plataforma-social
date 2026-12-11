@@ -3,7 +3,18 @@ import { chaveFal } from "./servidor/contexto";
 
 export function clienteFal(req: Request) {
   const chave = chaveFal(req);
-  return chave ? createFalClient({ credentials: chave }) : null;
+  if (!chave) return null;
+  // Só em testes: manda as chamadas para um fal.ai simulado (nunca definido em produção).
+  const teste = process.env.FAL_URL_TESTE;
+  if (!teste) return createFalClient({ credentials: chave });
+  return createFalClient({
+    credentials: chave,
+    fetch: (url: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      headers.set("x-alvo", String(url));
+      return fetch(`${teste}/proxy`, { ...init, headers });
+    },
+  });
 }
 
 export async function enviarImagemFal(
